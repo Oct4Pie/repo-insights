@@ -1,0 +1,24 @@
+repo_insights:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: ../data/insights.duckdb
+      schema: main
+      threads: 4
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('BENCHMARK_GCP_PROJECT', 'configure-me') }}"
+      dataset: repo_insights
+      location: "{{ env_var('BENCHMARK_GCP_LOCATION', 'US') }}"
+      threads: 4
+    snowflake:
+      type: snowflake
+      account: "{{ env_var('BENCHMARK_SNOWFLAKE_ACCOUNT', 'configure-me') }}"
+      user: "{{ env_var('BENCHMARK_SNOWFLAKE_USER', 'configure-me') }}"
+      password: "{{ env_var('BENCHMARK_SNOWFLAKE_PASSWORD', 'configure-me') }}"
+      database: REPO_INSIGHTS
+      warehouse: BENCHMARK_WH
+      schema: PUBLIC
+      threads: 4
