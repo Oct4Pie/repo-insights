@@ -90,8 +90,11 @@ describe('worker and storage', () => {
   });
 
   it('queues a single spike and digest across repeated alert runs', async () => {
-    await pool.query(`UPDATE traffic SET count=5000 WHERE repo_id=$1 AND kind='views' AND day=current_date-1`,[repoId]);
-    await sendAlerts();
+    await pool.query(`INSERT INTO traffic
+      SELECT $1,(now() AT TIME ZONE 'UTC')::date-n,'views',CASE WHEN n=1 THEN 20 ELSE 10 END,1
+      FROM generate_series(1,14) n
+      ON CONFLICT (repo_id,day,kind) DO UPDATE SET count=excluded.count`, [repoId]);
+    await Promise.all([sendAlerts(), sendAlerts()]);
     await sendAlerts();
     const {rows} = await pool.query('SELECT kind FROM alerts WHERE repo_id=$1 ORDER BY kind',[repoId]);
     expect(rows).toEqual([{kind:'digest'},{kind:'spike'}]);
