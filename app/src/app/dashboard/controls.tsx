@@ -22,19 +22,21 @@ export function Activity({repo}: {repo?: string}) {
   </section>;
 }
 
-export function RepoActions({id, publicId}: {id: string; publicId: string | null}) {
+export function RepoActions({id, publicId, verificationId, verificationStatus, verificationReady}: {
+  id: string; publicId: string | null; verificationId: string | null; verificationStatus: string | null; verificationReady: boolean;
+}) {
   const router = useRouter();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  async function change(action: 'share' | 'sync') {
+  async function change(action: 'share' | 'sync' | 'verification') {
     setBusy(true);
     try {
       const response = await fetch('/api/repos/' + id, {
         method: 'PATCH', headers: {'content-type':'application/json'},
-        body: JSON.stringify({action, enabled: !publicId}),
+        body: JSON.stringify({action, enabled: action === 'verification' ? !verificationId : !publicId}),
       });
       if (!response.ok) throw new Error();
-      setMessage(action === 'sync' ? 'Sync requested. Refresh for the latest results.' : publicId ? 'Public page disabled.' : 'Public page enabled.');
+      setMessage(action === 'sync' ? 'Sync requested. Refresh for the latest results.' : action === 'verification' ? (verificationId ? 'Verified Stars disabled.' : 'Verified Stars scan requested.') : publicId ? 'Public page disabled.' : 'Public page enabled.');
       router.refresh();
     } catch { setMessage('The change failed. Try again.'); }
     finally { setBusy(false); }
@@ -45,7 +47,15 @@ export function RepoActions({id, publicId}: {id: string; publicId: string | null
     <div className="actions"><button disabled={busy} onClick={() => change('share')}>{publicId ? 'Disable public page' : 'Enable public page'}</button>
       <button disabled={busy} onClick={() => change('sync')}>Request sync</button>
       {publicId && <><a href={`/share/${publicId}`}>View public page</a><a href={`/api/public/${publicId}/badge.svg`}>Badge SVG</a></>}
-    </div><p className="hint" role="status">{message}</p>
+    </div>
+    <h3>Verified Stars</h3>
+    <p>Opt in to publish an aggregate estimate for this public repository. <a href="/verified">Read the methodology</a>.</p>
+    <div className="actions">
+      <button disabled={busy} onClick={() => change('verification')}>{verificationId ? 'Disable Verified Stars' : 'Enable Verified Stars'}</button>
+      {verificationReady && verificationId && <><a href={`/verified/${verificationId}`}>View star report</a><a href={`/verified/${verificationId}/badge.svg`}>Verified Stars badge</a></>}
+    </div>
+    {verificationStatus && <p>{verificationStatus}</p>}
+    <p className="hint" role="status">{message}</p>
   </section>;
 }
 

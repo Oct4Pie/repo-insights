@@ -63,9 +63,9 @@ export function Metrics({data, publicView = false}: {data: Data; publicView?: bo
           <p className="hint">Median time to the first non-author maintainer comment or review.</p>
         </section>
       </div>
-      <section className="panel"><h2>Ecosystem benchmark</h2>
+      <section className="panel"><h2>Historical ecosystem benchmark</h2>
         {data.benchmark ? <p>This repo gained <strong>{data.benchmark.repo_stars}</strong> stars during {data.benchmark.observed_hours} sampled hours in {data.benchmark.month.slice(0,7)}. The median was <strong>{data.benchmark.median_stars}</strong> across {format(data.benchmark.sample_size)} active repos{data.benchmark.age_band === 'unknown' ? ' with unrecorded creation dates' : ' in its age and prior-star cohort'}.</p>
-          : <p>Choose a single repo with a matching cohort after GH Archive benchmarks have been imported.</p>}
+          : <p>Cohort comparisons are available for imported GH Archive data before October 2025.</p>}
       </section>
     </>}
   </>;

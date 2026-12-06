@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { account } from '../../lib/auth';
 import { dashboard, range, reposFor, uuid } from '../../lib/metrics';
 import { AccountSettings, Activity, RepoActions } from './controls';
+import { scanStatus } from '../../lib/verified-stars';
 import { Metrics } from './widgets';
 
 export default async function Dashboard({searchParams}: {searchParams: Promise<Record<string,string | string[] | undefined>>}) {
@@ -36,7 +37,8 @@ export default async function Dashboard({searchParams}: {searchParams: Promise<R
         ? <p role="alert" key={repo.id}>{repo.full_name} · {repo.sync_error} The worker will retry automatically.</p>
         : !repo.synced_at && <p key={repo.id}>{repo.full_name} · Waiting for first sync. <a href={repoId ? `/dashboard?repo=${repoId}` : '/dashboard'}>Refresh dashboard</a></p>)}
       <Metrics data={data} /><Activity key={repoId ?? 'all'} repo={repoId} />
-      {selected && <RepoActions id={selected.id} publicId={selected.public_id} />}
+      {selected && <RepoActions id={selected.id} publicId={selected.public_id} verificationId={selected.verification_id}
+        verificationReady={selected.verification_ready} verificationStatus={selected.verification_status ? scanStatus(selected.verification_status) : null} />}
     </> : <section className="panel"><h2>Connect your first repository</h2><p>Once you install the GitHub App, the worker will collect traffic and activity for the repositories you select.</p></section>}
     <AccountSettings email={user.email} />
   </div>;

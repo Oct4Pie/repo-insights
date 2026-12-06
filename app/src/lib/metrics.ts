@@ -22,7 +22,10 @@ type Summary = { views: number; clones: number; stars: number };
 export async function reposFor(accountId: number) {
   const { rows } = await pool.query<{
     id: string; full_name: string; public_id: string | null; synced_at: Date | null; sync_error: string | null;
-  }>('SELECT id,full_name,public_id,synced_at,sync_error FROM repositories WHERE account_id=$1 AND available ORDER BY full_name,id', [accountId]);
+    verification_id: string | null; verification_status: string | null; verification_ready: boolean;
+  }>(`SELECT r.id,r.full_name,r.public_id,r.synced_at,r.sync_error,s.generation AS verification_id,
+    s.status AS verification_status, coalesce((s.report->>'generatedAt')::timestamptz>now()-interval '9 days',false) AS verification_ready
+    FROM repositories r LEFT JOIN verified_stars s ON s.repo_id=r.id WHERE r.account_id=$1 AND r.available ORDER BY r.full_name,r.id`, [accountId]);
   return rows;
 }
 
@@ -70,7 +73,7 @@ export async function dashboard(scope: Scope, {start, end, previous}: Period) {
         WHERE repo_id=s.id AND day BETWEEN $5 AND $4 ORDER BY asset_id, day DESC
       ) d ON true ORDER BY d.downloads DESC LIMIT 100
     ), coverage AS (
-      SELECT DISTINCT month, observed_hours FROM benchmarks
+      SELECT DISTINCT month, observed_hours FROM benchmarks WHERE month < DATE '2025-10-01'
     ), latest_month AS (
       SELECT * FROM coverage WHERE month between date_trunc('month',$5::date::timestamp)::date AND $4
       ORDER BY month DESC LIMIT 1

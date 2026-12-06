@@ -36,6 +36,13 @@ export async function recordDelivery(id: string, kind: string, raw: unknown) {
       await client.query('UPDATE repositories SET available=false,public_id=null WHERE installation_id=$1 AND github_id=$2',
         [installation, data.repository.id]);
     }
+    if (kind === 'repository' && data.repository && data.action === 'privatized') {
+      // Match opt-in's row lock before deleting consent, so concurrent opt-in cannot resurrect it.
+      await client.query(`SELECT id FROM repositories WHERE installation_id=$1 AND github_id=$2 FOR UPDATE`,
+        [installation, data.repository.id]);
+      await client.query(`DELETE FROM verified_stars s USING repositories r
+        WHERE s.repo_id=r.id AND r.installation_id=$1 AND r.github_id=$2`, [installation, data.repository.id]);
+    }
     if (kind === 'repository' && data.repository?.full_name && data.action === 'renamed') {
       await client.query(`UPDATE repositories SET full_name=$3,issues_page=null,
         star_page=CASE WHEN star_page IS NULL THEN NULL ELSE 'initial' END
