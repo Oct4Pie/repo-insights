@@ -1,0 +1,102 @@
+import { z } from 'zod';
+import { pool } from './db';
+
+export const uuid = z.uuid();
+const day = z.iso.date();
+const DAY = 86_400_000;
+export function range(params = new URLSearchParams()) {
+  const end = day.parse(params.get('end') ?? new Date().toISOString().slice(0, 10));
+  const start = day.parse(params.get('start') ?? new Date(Date.parse(end) - 29 * DAY).toISOString().slice(0, 10));
+  const length = (Date.parse(end) - Date.parse(start)) / DAY + 1;
+  if (length < 1 || length > 731) throw new RangeError('Choose a date range of 1 to 731 days');
+  const previous = new Date(Date.parse(start) - length * DAY).toISOString().slice(0, 10);
+  return { start, end, previous };
+}
+type Period = ReturnType<typeof range>;
+export type Scope = { accountId: number; repoId?: string } | { publicId: string };
+export type Daily = { day: string; views: number | null; clones: number | null; stars: number };
+type Summary = { views: number; clones: number; stars: number };
+
+export async function reposFor(accountId: number) {
+  const { rows } = await pool.query<{
+    id: string; full_name: string; public_id: string | null; synced_at: Date | null; sync_error: string | null;
+  }>('SELECT id,full_name,public_id,synced_at,sync_error FROM repositories WHERE account_id=$1 ORDER BY full_name,id', [accountId]);
+  return rows;
+}
+
+function predicate(scope: Scope): { where: string; args: unknown[] } {
+  if ('publicId' in scope) return { where: 'public_id=$1::uuid', args: [scope.publicId, null] };
+  return { where: 'account_id=$1 AND ($2::uuid IS NULL OR id=$2)', args: [scope.accountId, scope.repoId ?? null] };
+}
+
+export async function dashboard(scope: Scope, {start, end, previous}: Period) {
+  const { where, args } = predicate(scope);
+  const { rows } = await pool.query<{
+    names: string[] | null; daily: Daily[]; responses: {kind: string; hours: number; sample: number}[];
+    rankings: {repo: string; day: string; kind: string; items: {count: number; uniques: number; path?: string; referrer?: string}[]}[];
+    downloads: {repo: string; name: string; downloads: number; day: string}[];
+    benchmark: {month: string; age_band: string; popularity: string; sample_size: number; median_stars: number} | null;
+  }>(`WITH selected AS MATERIALIZED (
+      SELECT id, full_name, created_on FROM repositories WHERE ${where} AND ($2::uuid IS NULL OR id=$2)
+    ), traffic_by_day AS (
+      SELECT t.day, sum(count) FILTER (WHERE kind='views')::int AS views,
+        sum(count) FILTER (WHERE kind='clones')::int AS clones
+      FROM selected s JOIN traffic t ON t.repo_id=s.id AND t.day BETWEEN $3 AND $4 GROUP BY t.day
+    ), stars_by_day AS (
+      SELECT (starred_at AT TIME ZONE 'UTC')::date AS day,count(*)::int AS stars
+      FROM selected s JOIN stars st ON st.repo_id=s.id
+        AND st.starred_at >= ($3::date::timestamp AT TIME ZONE 'UTC')
+        AND st.starred_at < (($4::date+1)::timestamp AT TIME ZONE 'UTC') GROUP BY 1
+    ), time_series AS (
+      SELECT d::date::text AS day,t.views,t.clones,coalesce(st.stars,0) AS stars
+      FROM generate_series($3::date::timestamp,$4::date::timestamp,'1 day') d
+      LEFT JOIN traffic_by_day t ON t.day=d::date LEFT JOIN stars_by_day st ON st.day=d::date
+    ), response_stats AS (
+      SELECT kind, percentile_cont(.5) WITHIN GROUP (ORDER BY extract(epoch FROM response_at-opened_at)/3600) AS hours,
+        count(*)::int AS sample
+      FROM selected s JOIN conversations c ON c.repo_id=s.id
+      WHERE response_at IS NOT NULL AND opened_at>=($5::date::timestamp AT TIME ZONE 'UTC')
+        AND opened_at<(($4::date+1)::timestamp AT TIME ZONE 'UTC') GROUP BY kind
+    ), latest_rankings AS (
+      SELECT DISTINCT ON (r.repo_id,r.kind) s.full_name AS repo,r.day::text,r.kind,r.items
+      FROM selected s JOIN rankings r ON r.repo_id=s.id AND r.day BETWEEN $5 AND $4
+      ORDER BY r.repo_id,r.kind,r.day DESC
+    ), latest_assets AS (
+      SELECT s.full_name AS repo,d.name,d.downloads,d.day::text
+      FROM selected s JOIN LATERAL (
+        SELECT DISTINCT ON (asset_id) asset_id,name,downloads,day FROM release_downloads
+        WHERE repo_id=s.id AND day BETWEEN $5 AND $4 ORDER BY asset_id, day DESC
+      ) d ON true ORDER BY d.downloads DESC LIMIT 100
+    ), cohort AS (
+      SELECT CASE WHEN created_on >= b.month - interval '1 year' THEN 'under_1y'
+                  WHEN created_on >= b.month - interval '3 years' THEN '1_to_3y' ELSE 'over_3y' END AS age_band,
+        CASE WHEN prior.stars < 10 THEN 'under_10' WHEN prior.stars < 100 THEN '10_to_99' ELSE '100_plus' END AS popularity,
+        b.month
+      FROM selected s CROSS JOIN (SELECT max(month) AS month FROM benchmarks WHERE month<=$4) b
+      CROSS JOIN LATERAL (SELECT count(*) AS stars FROM stars WHERE repo_id=s.id
+        AND starred_at < (b.month::timestamp AT TIME ZONE 'UTC')) prior
+      WHERE (SELECT count(*) FROM selected)=1 AND s.created_on<=b.month
+    )
+    SELECT (SELECT array_agg(full_name ORDER BY full_name) FROM selected) AS names,
+      (SELECT jsonb_agg(time_series ORDER BY day) FROM time_series) AS daily,
+      coalesce((SELECT jsonb_agg(response_stats) FROM response_stats),'[]') AS responses,
+      coalesce((SELECT jsonb_agg(latest_rankings) FROM latest_rankings),'[]') AS rankings,
+      coalesce((SELECT jsonb_agg(latest_assets) FROM latest_assets),'[]') AS downloads,
+      (SELECT to_jsonb(b) FROM cohort c JOIN benchmarks b USING(month,age_band,popularity)) AS benchmark`,
+  [...args, previous, end, start]);
+  const result = rows[0];
+  if (!result.names && ('publicId' in scope || scope.repoId)) return null;
+  const current = result.daily.filter((item) => item.day >= start);
+  const prior = result.daily.filter((item) => item.day < start);
+  const summarize = (items: Daily[]) => items.reduce<Summary>((sum, item) => ({
+    views: sum.views + (item.views ?? 0), clones: sum.clones + (item.clones ?? 0), stars: sum.stars + item.stars,
+  }), { views: 0, clones: 0, stars: 0 });
+  return {
+    ...result, names: result.names ?? [], daily: current, current: summarize(current), previous: summarize(prior),
+    start, end, benchmark: 'accountId' in scope ? result.benchmark : null,
+  };
+}
+
+export function csv(daily: Daily[]) {
+  return ['day,views,clones,stars', ...daily.map((item) => [item.day, item.views, item.clones, item.stars].join(','))].join('\r\n') + '\r\n';
+}
