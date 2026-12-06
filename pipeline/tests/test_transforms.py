@@ -99,3 +99,38 @@ def test_cohort_export_includes_exact_median_and_only_observed_hours(transformed
         "sample_size": 2, "median_stars": 0.5,
         "observed_hours": ["2024-10-01T00:00:00Z", "2024-10-01T02:00:00Z"],
     }
+
+
+def test_spark_backfill_matches_dbt_for_explicit_parquet_with_invalid_keys(transformed, tmp_path):
+    # Explicit Parquet may come from outside land(), so include rows that land() normally filters.
+    source = tmp_path / "external.parquet"
+    output = tmp_path / "spark"
+    with duckdb.connect(str(transformed / "insights.duckdb"), read_only=True) as db:
+        db.execute("""
+            COPY (
+                SELECT * FROM archive_events
+                UNION ALL SELECT null,'WatchEvent',TIMESTAMPTZ '2024-10-01T00:00:00Z',5,'invalid','started',null
+                UNION ALL SELECT 'invalid-repo','WatchEvent',TIMESTAMPTZ '2024-10-01T00:00:00Z',null,'invalid','started',null
+                UNION ALL SELECT 'invalid-time','WatchEvent',null,5,'invalid','started',null
+            ) TO ? (FORMAT PARQUET)
+        """, [str(source)])
+    subprocess.run(
+        [sys.executable, str(ROOT / "backfill.py"), "--master", "local[2]",
+         "--input", str(source), "--output", str(output)],
+        check=True, env={**os.environ, "SPARK_LOCAL_IP": "127.0.0.1"},
+    )
+    with duckdb.connect(str(transformed / "insights.duckdb"), read_only=True) as db:
+        spark = """
+            SELECT event_id,repo_id,repo_name,event_type,timezone('UTC',created_at),action,ref_type,month
+            FROM read_parquet(?)
+        """
+        expected = "SELECT *,strftime(created_at,'%Y-%m') FROM stg_events"
+        diff = db.execute(f"""
+            ({expected} EXCEPT ALL {spark})
+            UNION ALL
+            ({spark} EXCEPT ALL {expected})
+        """, [str(output / "**" / "*.parquet")] * 2).fetchall()
+        assert diff == []
+        assert sorted(path.name for path in output.glob("month=*")) == [
+            "month=2021-09", "month=2021-10", "month=2023-10", "month=2024-09", "month=2024-10",
+        ]

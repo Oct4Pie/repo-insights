@@ -12,7 +12,8 @@ def normalized_events(events):
         F.col("event_type").asc_nulls_last(), F.col("action").asc_nulls_last(),
         F.col("ref_type").asc_nulls_last(),
     )
-    return (events.withColumn("duplicate_rank", F.row_number().over(preferred))
+    valid = events.dropna(subset=["event_id", "repo_id", "created_at"])
+    return (valid.withColumn("duplicate_rank", F.row_number().over(preferred))
             .where(F.col("duplicate_rank") == 1).drop("duplicate_rank"))
 
 
