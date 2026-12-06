@@ -43,6 +43,16 @@ afterAll(async () => {
 });
 
 describe('sync checkpoints', () => {
+  it('completes a sync with only one pool connection available', async () => {
+    const held = [];
+    try {
+      for (let index = 1; index < (pool.options.max ?? 10); index++) held.push(await pool.connect());
+      expect(await syncOne(repo)).toBe('synced');
+    } finally {
+      for (const client of held) client.release();
+    }
+  });
+
   it('resumes the failed star page and deduplicates overlap with the committed page', async () => {
     let recover = false;
     respond((url) => {
