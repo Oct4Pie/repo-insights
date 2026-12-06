@@ -19,8 +19,10 @@ try {
   await page.goto(base.href, {waitUntil: 'domcontentloaded'});
   await page.getByRole('link', { name: 'Sign in with GitHub' }).click();
   await page.waitForURL('**/dashboard');
-  if (await page.getByRole('heading', { name: 'Connect your first repository' }).isVisible()) {
-    await page.getByRole('link', { name: 'Connect repositories' }).click();
+  const initial = await context.request.get(new URL('/api/dashboard', base).href);
+  if (!initial.ok()) throw new Error(`Fixture sign-in failed: HTTP ${initial.status()}`);
+  if (!(await initial.json()).repositories.length) {
+    await page.goto(new URL('/api/install/start', base).href);
     await expect(page.getByLabel('Repository')).toBeVisible();
   }
   for (let attempt = 0; attempt < 30; attempt++) {

@@ -11,7 +11,7 @@ cd pipeline
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-export DBT_SEND_ANONYMOUS_USAGE_STATS=false SPARK_LOCAL_IP=127.0.0.1
+export DBT_SEND_ANONYMOUS_USAGE_STATS=false DAGSTER_DISABLE_TELEMETRY=1 SPARK_LOCAL_IP=127.0.0.1
 python archive.py download --start 2024-10-01T00 --hours 3
 dagster job execute -f definitions.py -j ecosystem_benchmarks
 python backfill.py --master 'local[6]' --input data/parquet --output data/spark
