@@ -1,47 +1,94 @@
-import { z } from 'zod';
-import { pool } from './db';
+import { z } from "zod";
+import { requestPool } from "./db";
 
 export const uuid = z.uuid();
 const day = z.iso.date();
 const DAY = 86_400_000;
 export function range(params = new URLSearchParams()) {
-  const end = day.parse(params.get('end') ?? new Date().toISOString().slice(0, 10));
-  const start = day.parse(params.get('start') ?? new Date(Date.parse(end) - 29 * DAY).toISOString().slice(0, 10));
+  const end = day.parse(
+    params.get("end") ?? new Date().toISOString().slice(0, 10),
+  );
+  const start = day.parse(
+    params.get("start") ??
+      new Date(Date.parse(end) - 29 * DAY).toISOString().slice(0, 10),
+  );
   const length = (Date.parse(end) - Date.parse(start)) / DAY + 1;
-  if (length < 1 || length > 731) throw new RangeError('Choose a date range of 1 to 731 days');
+  if (length < 1 || length > 731)
+    throw new RangeError("Choose a date range of 1 to 731 days");
   const previousStart = new Date(Date.parse(start) - length * DAY);
-  if (previousStart.getUTCFullYear() < 1) throw new RangeError('The previous period must start in year 0001 or later');
+  if (previousStart.getUTCFullYear() < 1)
+    throw new RangeError(
+      "The previous period must start in year 0001 or later",
+    );
   const previous = previousStart.toISOString().slice(0, 10);
   return { start, end, previous };
 }
 type Period = ReturnType<typeof range>;
-export type Scope = { accountId: number; repoId?: string } | { publicId: string };
-export type Daily = { day: string; views: number | null; clones: number | null; stars: number };
+export type Scope =
+  | { accountId: number; repoId?: string }
+  | { publicId: string };
+export type Daily = {
+  day: string;
+  views: number | null;
+  clones: number | null;
+  stars: number;
+};
 type Summary = { views: number; clones: number; stars: number };
 
 export async function reposFor(accountId: number) {
-  const { rows } = await pool.query<{
-    id: string; full_name: string; public_id: string | null; synced_at: Date | null; sync_error: string | null;
-    verification_id: string | null; verification_status: string | null; verification_ready: boolean;
-  }>(`SELECT r.id,r.full_name,r.public_id,r.synced_at,r.sync_error,s.generation AS verification_id,
+  const { rows } = await requestPool().query<{
+    id: string;
+    full_name: string;
+    public_id: string | null;
+    synced_at: Date | null;
+    sync_error: string | null;
+    verification_id: string | null;
+    verification_status: string | null;
+    verification_ready: boolean;
+  }>(
+    `SELECT r.id,r.full_name,r.public_id,r.synced_at,r.sync_error,s.generation AS verification_id,
     s.status AS verification_status, coalesce((s.report->>'generatedAt')::timestamptz>now()-interval '9 days',false) AS verification_ready
-    FROM repositories r LEFT JOIN verified_stars s ON s.repo_id=r.id WHERE r.account_id=$1 AND r.available ORDER BY r.full_name,r.id`, [accountId]);
+    FROM repositories r LEFT JOIN verified_stars s ON s.repo_id=r.id WHERE r.account_id=$1 AND r.available ORDER BY r.full_name,r.id`,
+    [accountId],
+  );
   return rows;
 }
 
-function predicate(scope: Scope): { where: string; args: unknown[] } {
-  if ('publicId' in scope) return { where: 'public_id=$1::uuid', args: [scope.publicId, null] };
-  return { where: 'account_id=$1 AND ($2::uuid IS NULL OR id=$2)', args: [scope.accountId, scope.repoId ?? null] };
-}
-
-export async function dashboard(scope: Scope, {start, end, previous}: Period) {
-  const { where, args } = predicate(scope);
-  const { rows } = await pool.query<{
-    names: string[] | null; daily: Daily[]; responses: {kind: string; hours: number; sample: number}[];
-    rankings: {repo: string; day: string; kind: string; items: {count: number; uniques: number; path?: string; referrer?: string}[]}[];
-    downloads: {repo: string; name: string; downloads: number; day: string}[];
-    benchmark: {month: string; age_band: string; popularity: string; sample_size: number; median_stars: number; repo_stars: number; observed_hours: number} | null;
-  }>(`WITH selected AS MATERIALIZED (
+export async function dashboard(
+  scope: Scope,
+  { start, end, previous }: Period,
+) {
+  const shared = "publicId" in scope;
+  const scopeId = shared ? scope.publicId : scope.accountId;
+  const repo = shared ? null : (scope.repoId ?? null);
+  const where = shared ? "public_id=$1::uuid" : "account_id=$1";
+  const { rows } = await requestPool().query<{
+    names: string[] | null;
+    daily: Daily[];
+    responses: { kind: string; hours: number; sample: number }[];
+    rankings: {
+      repo: string;
+      day: string;
+      kind: string;
+      items: {
+        count: number;
+        uniques: number;
+        path?: string;
+        referrer?: string;
+      }[];
+    }[];
+    downloads: { repo: string; name: string; downloads: number; day: string }[];
+    benchmark: {
+      month: string;
+      age_band: string;
+      popularity: string;
+      sample_size: number;
+      median_stars: number;
+      repo_stars: number;
+      observed_hours: number;
+    } | null;
+  }>(
+    `WITH selected AS MATERIALIZED (
       SELECT id, full_name, created_on FROM repositories WHERE ${where} AND available AND ($2::uuid IS NULL OR id=$2)
     ), traffic_by_day AS (
       SELECT t.day, sum(count) FILTER (WHERE kind='views') AS views,
@@ -101,30 +148,57 @@ export async function dashboard(scope: Scope, {start, end, previous}: Period) {
         'sample_size',b.sample_size,'median_stars',b.median_stars,'repo_stars',c.repo_stars,'observed_hours',c.observed_hours)
         FROM cohort c JOIN benchmarks b ON b.month=c.month AND b.popularity=c.popularity
           AND b.age_band IN (c.age_band,'unknown') ORDER BY (b.age_band=c.age_band) DESC LIMIT 1) AS benchmark`,
-  [...args, previous, end, start]);
+    [scopeId, repo, previous, end, start],
+  );
   const result = rows[0];
-  if (!result.names && ('publicId' in scope || scope.repoId)) return null;
+  if (!result.names && ("publicId" in scope || scope.repoId)) return null;
   const current = result.daily.filter((item) => item.day >= start);
   const prior = result.daily.filter((item) => item.day < start);
-  const summarize = (items: Daily[]) => items.reduce<Summary>((sum, item) => ({
-    views: sum.views + (item.views ?? 0), clones: sum.clones + (item.clones ?? 0), stars: sum.stars + item.stars,
-  }), { views: 0, clones: 0, stars: 0 });
+  const summarize = (items: Daily[]) =>
+    items.reduce<Summary>(
+      (sum, item) => ({
+        views: sum.views + (item.views ?? 0),
+        clones: sum.clones + (item.clones ?? 0),
+        stars: sum.stars + item.stars,
+      }),
+      { views: 0, clones: 0, stars: 0 },
+    );
   return {
-    ...result, rankings: 'accountId' in scope ? result.rankings : [],
-    downloads: 'accountId' in scope ? result.downloads : [], responses: 'accountId' in scope ? result.responses : [], names: result.names ?? [], daily: current, current: summarize(current), previous: summarize(prior),
-    start, end, benchmark: 'accountId' in scope ? result.benchmark : null,
+    ...result,
+    rankings: "accountId" in scope ? result.rankings : [],
+    downloads: "accountId" in scope ? result.downloads : [],
+    responses: "accountId" in scope ? result.responses : [],
+    names: result.names ?? [],
+    daily: current,
+    current: summarize(current),
+    previous: summarize(prior),
+    start,
+    end,
+    benchmark: "accountId" in scope ? result.benchmark : null,
   };
 }
 
 export function csv(daily: Daily[]) {
-  return ['day,views,clones,stars', ...daily.map((item) => [item.day, item.views, item.clones, item.stars].join(','))].join('\r\n') + '\r\n';
+  return (
+    [
+      "day,views,clones,stars",
+      ...daily.map((item) =>
+        [item.day, item.views, item.clones, item.stars].join(","),
+      ),
+    ].join("\r\n") + "\r\n"
+  );
 }
 
 export async function badgeViews(publicId: string): Promise<number | null> {
-  const {rows:[row]} = await pool.query<{views: string}>(`
+  const {
+    rows: [row],
+  } = await requestPool().query<{ views: string }>(
+    `
     SELECT coalesce(sum(t.count),0) AS views FROM repositories r
     LEFT JOIN traffic t ON t.repo_id=r.id AND t.kind='views' AND
       t.day BETWEEN (now() AT TIME ZONE 'UTC')::date-29 AND (now() AT TIME ZONE 'UTC')::date
-    WHERE r.public_id=$1 AND r.available GROUP BY r.id`, [publicId]);
+    WHERE r.public_id=$1 AND r.available GROUP BY r.id`,
+    [publicId],
+  );
   return row ? Number(row.views) : null;
 }

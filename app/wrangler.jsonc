@@ -6,17 +6,24 @@
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": ".open-next/assets",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
   },
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "00000000000000000000000000000000"
-    }
+      "id": "00000000000000000000000000000000",
+    },
   ],
-  "triggers": {"crons": ["*/15 * * * *"]},
+  "triggers": { "crons": ["*/15 * * * *"] },
   "queues": {
-    "producers": [{"queue": "repo-insights-jobs", "binding": "JOBS"}],
-    "consumers": [{"queue": "repo-insights-jobs", "max_batch_size": 1, "max_concurrency": 4, "max_retries": 3}]
-  }
+    "producers": [{ "queue": "repo-insights-jobs", "binding": "JOBS" }],
+    "consumers": [
+      {
+        "queue": "repo-insights-jobs",
+        "max_batch_size": 1,
+        "max_concurrency": 4,
+        "max_retries": 3,
+      },
+    ],
+  },
 }
