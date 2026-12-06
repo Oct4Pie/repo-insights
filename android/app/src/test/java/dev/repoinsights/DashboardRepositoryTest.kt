@@ -60,6 +60,28 @@ class DashboardRepositoryTest {
         }
     }
 
+    @Test fun onlyUsesCacheForTheRequestedRepoAndClearsItWhenAccessIsRemoved() {
+        MockWebServer().use { server ->
+            val cache = MemoryCache()
+            val identity = Credentials(server.url("/").toString(), "a".repeat(43))
+            val repo = DashboardRepository(cache, allowLocalHttp = true)
+            server.enqueue(dashboardResponse())
+            val good = repo.refresh(identity, "repo-a").snapshot
+            assertEquals("repo-a", server.takeRequest().requestUrl?.queryParameter("repo"))
+
+            server.enqueue(MockResponse().setResponseCode(503))
+            assertThrows(IOException::class.java) { repo.refresh(identity, "repo-b") }
+            assertEquals(good, cache.read()?.snapshot)
+
+            server.enqueue(MockResponse().setResponseCode(404))
+            assertThrows(RepositoryUnavailable::class.java) { repo.refresh(identity, "repo-a") }
+            assertEquals(SavedState(identity, null), cache.read())
+
+            server.enqueue(MockResponse().setResponseCode(503))
+            assertThrows(IOException::class.java) { repo.refresh(identity, "repo-a") }
+        }
+    }
+
     @Test fun registersPushDeviceWithBearerToken() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(204))
