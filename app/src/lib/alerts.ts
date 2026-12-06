@@ -1,12 +1,12 @@
 import nodemailer from 'nodemailer';
 import { SignJWT, importPKCS8 } from 'jose';
 import { z } from 'zod';
-import { pool } from './db';
+import { directPool } from './db';
 import { required } from './github';
 
 const threshold = () => Number(process.env.SPIKE_MULTIPLIER ?? 2);
 export async function sendAlerts() {
-  const lock = await pool.connect();
+  const lock = await directPool.connect();
   try {
     const { rows: [guard] } = await lock.query('SELECT pg_try_advisory_lock(921309) AS acquired');
     if (!guard.acquired) return;

@@ -38,3 +38,7 @@ next-env.d.ts
 *.onnx
 *.pt
 *.pth
+
+.open-next/
+.wrangler/
+.dev.vars*

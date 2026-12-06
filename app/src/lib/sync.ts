@@ -98,9 +98,11 @@ async function syncConversations(client: PoolClient, repo: SyncRepo, path: strin
 
 export async function syncOne(id: string) {
   const lock = await directPool.connect();
+  let acquired = false;
   try {
     const { rows: [guard] } = await lock.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired', [id]);
-    if (!guard.acquired) return 'busy';
+    acquired = guard.acquired;
+    if (!acquired) return 'busy';
     const { rows: [repo] } = await lock.query<SyncRepo>('SELECT * FROM repositories WHERE id=$1 AND next_sync <= now() AND available', [id]);
     if (!repo) return 'queued';
     const started = new Date();
@@ -125,7 +127,7 @@ export async function syncOne(id: string) {
     }
   } finally {
     try {
-      await lock.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [id]);
+      if (acquired) await lock.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [id]);
       lock.release();
     } catch {
       lock.release(true);
@@ -133,7 +135,11 @@ export async function syncOne(id: string) {
   }
 }
 
-export async function syncDue() {
+export async function dueRepositories() {
   const { rows } = await pool.query<{id: string}>('SELECT id FROM repositories WHERE next_sync <= now() AND available ORDER BY next_sync LIMIT 50');
-  for (const { id } of rows) await syncOne(id);
+  return rows.map(({id}) => id);
+}
+
+export async function syncDue() {
+  for (const id of await dueRepositories()) await syncOne(id);
 }

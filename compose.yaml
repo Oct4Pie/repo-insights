@@ -4,7 +4,6 @@ services:
     environment:
       POSTGRES_PASSWORD: local-insights
       POSTGRES_DB: insights
-    ports: ["127.0.0.1:55432:5432"]
     volumes: [insights-db:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d insights"]
@@ -18,8 +17,9 @@ services:
     command: ["npm", "run", "migrate"]
     environment: &app-env
       DATABASE_URL: postgres://postgres:local-insights@postgres:5432/insights
-      GITHUB_MODE: fixture
-      APP_ORIGIN: http://localhost:3000
+      GITHUB_MODE: ${GITHUB_MODE:-fixture}
+      DATABASE_URL_UNPOOLED: postgres://postgres:local-insights@postgres:5432/insights
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
     depends_on:
       postgres:
         condition: service_healthy
@@ -28,7 +28,7 @@ services:
       context: app
       target: web
     environment: *app-env
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:${WEB_PORT:-}:3000"]
     depends_on:
       migrate:
         condition: service_completed_successfully

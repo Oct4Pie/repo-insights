@@ -1,22 +1,22 @@
 import { setTimeout } from 'node:timers/promises';
 import { endPools } from '../src/lib/db';
-import { syncDue } from '../src/lib/sync';
-import { sendAlerts } from '../src/lib/alerts';
+import { runJob, scheduledJobs } from '../src/lib/scheduled';
 
 const controller = new AbortController();
 process.once('SIGTERM', () => controller.abort());
 process.once('SIGINT', () => controller.abort());
+const once = process.argv.includes('--once');
 try {
   do {
     try {
-      await syncDue();
-      await sendAlerts();
+      for (const job of await scheduledJobs(Date.now())) await runJob(job);
     } catch (error) {
-      console.error('Worker iteration failed', error instanceof Error ? error.name : 'unknown');
-      if (process.argv.includes('--once')) throw error;
+      console.error('Scheduled jobs failed', error instanceof Error ? error.name : 'unknown');
+      if (once) throw error;
     }
-    if (process.argv.includes('--once')) break;
-    await setTimeout(5000, undefined, { signal: controller.signal }).catch(() => {});
+    if (once) break;
+    // Docker development emulates the hosted schedule without a Cloudflare account.
+    await setTimeout(60_000, undefined, {signal: controller.signal}).catch(() => {});
   } while (!controller.signal.aborted);
 } finally {
   await endPools();

@@ -1,33 +1,84 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, type PoolClient } from 'pg';
 
 const localUrl = 'postgres://postgres:local-insights@127.0.0.1:55432/insights';
-const globalDb = globalThis as typeof globalThis & { repoInsightsPool?: Pool; repoInsightsDirectPool?: Pool };
+type Pools = { request: Pool; direct: Pool };
+export type DatabaseBindings = { HYPERDRIVE: {connectionString: string}; DATABASE_URL_UNPOOLED?: string };
+const globalDb = globalThis as typeof globalThis & { repoInsightsPools?: Pools };
+const scheduled = new AsyncLocalStorage<Pools>();
+const requestPools = new WeakMap<object, Pools>();
 
-function createPool(connectionString: string | undefined, max: number) {
-  return new Pool({ connectionString, max, connectionTimeoutMillis: 10_000, statement_timeout: 15_000 });
+function createPool(connectionString: string | undefined, max: number, worker = false) {
+  const options = worker ? { idleTimeoutMillis: 500 } : { statement_timeout: 15_000 };
+  const pool = new Pool({ connectionString, max, connectionTimeoutMillis: 10_000, ...options });
+  pool.on('error', () => console.error('An idle Postgres client disconnected'));
+  return pool;
 }
 
-// Request traffic. On Neon this is the pooled (-pooler) URL, which runs PgBouncer in transaction mode.
-export const pool = globalDb.repoInsightsPool
-  ?? createPool(process.env.DATABASE_URL ?? (process.env.NODE_ENV === 'production' ? undefined : localUrl),
+function createNodePools() {
+  const request = createPool(process.env.DATABASE_URL ?? (process.env.NODE_ENV === 'production' ? undefined : localUrl),
     Number(process.env.DB_POOL_SIZE ?? 10));
-
-// Session-level work: advisory locks held across statements, and migrations. A transaction-mode
-// pooler can move each statement to a different backend, so this must be a direct connection.
-// Without DATABASE_URL_UNPOOLED (plain Postgres, Docker), the request pool is already direct.
-export const directPool = process.env.DATABASE_URL_UNPOOLED
-  ? globalDb.repoInsightsDirectPool ?? createPool(process.env.DATABASE_URL_UNPOOLED, Number(process.env.DB_DIRECT_POOL_SIZE ?? 5))
-  : pool;
-
-if (process.env.NODE_ENV !== 'production') {
-  globalDb.repoInsightsPool = pool;
-  if (directPool !== pool) globalDb.repoInsightsDirectPool = directPool;
+  const direct = process.env.DATABASE_URL_UNPOOLED
+    ? createPool(process.env.DATABASE_URL_UNPOOLED, Number(process.env.DB_DIRECT_POOL_SIZE ?? 5)) : request;
+  return { request, direct };
 }
+const nodePools = globalDb.repoInsightsPools ?? createNodePools();
+if (process.env.NODE_ENV !== 'production') globalDb.repoInsightsPools = nodePools;
+
+function workerPools(env: DatabaseBindings): Pools {
+  const request = createPool(env.HYPERDRIVE.connectionString, 4, true);
+  // Session advisory locks need a dedicated backend, even when Hyperdrive serves normal queries.
+  const direct = env.DATABASE_URL_UNPOOLED ? createPool(env.DATABASE_URL_UNPOOLED, 2, true) : request;
+  return { request, direct };
+}
+
+function activePools() {
+  const active = scheduled.getStore();
+  if (active) return active;
+  // Local Node entry points (including migrations) use the two normal connection strings.
+  let context;
+  try { context = getCloudflareContext(); } catch { return nodePools; }
+  const env = context.env as unknown as DatabaseBindings;
+  if (!env.HYPERDRIVE) throw new Error('Missing HYPERDRIVE binding');
+  let pools = requestPools.get(context.ctx);
+  if (!pools) {
+    pools = workerPools(env);
+    requestPools.set(context.ctx, pools);
+  }
+  return pools;
+}
+
+// Keep the Pool API (including instanceof) for Drizzle, with connections scoped to each invocation.
+function scopedPool(role: keyof Pools) {
+  return new Proxy(nodePools[role], {
+    get(target, key, receiver) {
+      if (key !== 'connect' && key !== 'query') return Reflect.get(target, key, receiver);
+      return (...args: unknown[]) => {
+        const current = activePools()[role];
+        return Reflect.apply(current[key], current, args);
+      };
+    },
+  });
+}
+
+export const pool = scopedPool('request');
+export const directPool = scopedPool('direct');
 export const db = drizzle(pool);
 
-export async function endPools() {
-  await Promise.all([...new Set([pool, directPool])].map((each) => each.end()));
+async function close(pools: Pools) {
+  await Promise.all([...new Set(Object.values(pools))].map((connection) => connection.end()));
+}
+
+export function endPools() {
+  return close(nodePools);
+}
+
+export async function withWorkerDatabase<T>(env: DatabaseBindings, callback: () => Promise<T>) {
+  const pools = workerPools(env);
+  try { return await scheduled.run(pools, callback); }
+  finally { await close(pools); }
 }
 
 export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {

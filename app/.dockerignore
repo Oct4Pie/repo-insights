@@ -4,3 +4,7 @@ node_modules
 playwright-report
 test-results
 *.tsbuildinfo
+.neon
+.dev.vars*
+.open-next
+.wrangler
