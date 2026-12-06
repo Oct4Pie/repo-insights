@@ -7,12 +7,13 @@ export function validSignature(raw: Uint8Array, signature: string | null, secret
   return timingSafeEqual(createHmac('sha256', secret).update(raw).digest(), Buffer.from(signature.slice(7), 'hex'));
 }
 
+const githubId = z.int().positive();
 const payloadSchema = z.object({
   action: z.string().max(100).optional(),
-  installation: z.object({ id: z.number() }).optional(),
-  repository: z.object({ id: z.number(), full_name: z.string().optional() }).optional(),
-  repositories_removed: z.array(z.object({ id: z.number() })).optional(),
-  sender: z.object({ id: z.number() }).optional(),
+  installation: z.object({ id: githubId }).optional(),
+  repository: z.object({ id: githubId, full_name: z.string().optional() }).optional(),
+  repositories_removed: z.array(z.object({ id: githubId })).optional(),
+  sender: z.object({ id: githubId }).optional(),
   starred_at: z.iso.datetime().nullable().optional(),
 });
 const activityKinds = new Set(['star', 'fork', 'release', 'issues', 'pull_request', 'issue_comment', 'pull_request_review']);
