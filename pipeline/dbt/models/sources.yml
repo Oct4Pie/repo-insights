@@ -1,7 +1,7 @@
 version: 2
 sources:
   - name: archive
-    schema: "{{ 'main' if target.type == 'duckdb' else 'REPO_INSIGHTS_RAW' }}"
+    schema: "{{ 'main' if target.type == 'duckdb' else ('repo_insights_raw' if target.type == 'bigquery' else 'REPO_INSIGHTS_RAW') }}"
     tables:
       - name: archive_events
         description: Public GH Archive event identifiers, repository identifiers, event type and UTC timestamp.

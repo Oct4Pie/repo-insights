@@ -26,6 +26,7 @@ def main():
     if args.master:
         builder = builder.master(args.master)
     spark = (builder.config("spark.sql.session.timeZone", "UTC")
+             .config("spark.sql.parquet.outputTimestampType", "TIMESTAMP_MICROS")
              .config("spark.sql.shuffle.partitions", "8").getOrCreate())
     try:
         events = normalized_events(spark.read.parquet(args.input))

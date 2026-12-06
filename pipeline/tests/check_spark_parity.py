@@ -1,10 +1,17 @@
 """Compare every normalized event between the dbt and Spark outputs."""
+import argparse
+from pathlib import Path
+
 import duckdb
 
 from archive import DATA
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--spark-output", type=Path, default=DATA / "spark")
+args = parser.parse_args()
+
 with duckdb.connect(str(DATA / "insights.duckdb"), read_only=True) as db:
-    parquet = str(DATA / "spark" / "**" / "*.parquet")
+    parquet = str(args.spark_output / "**" / "*.parquet")
     spark = """
         SELECT event_id,repo_id,repo_name,event_type,
             timezone('UTC',created_at),action,ref_type
