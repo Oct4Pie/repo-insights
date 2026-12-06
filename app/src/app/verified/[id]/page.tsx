@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { uuid } from '../../../lib/metrics';
 import { verifiedReport } from '../../../lib/verified-stars';
@@ -21,7 +22,7 @@ export default async function Report({params}: {params: Promise<{id: string}>}) 
       <h2>{report.organicShare}% estimated organic share</h2>
       <p>{report.scored.toLocaleString('en-US')} scored profiles from a sample of {report.sample.toLocaleString('en-US')}, out of {report.population.toLocaleString('en-US')} stargazers returned by GitHub.</p>
       <p>People can star a project together after a launch or announcement. The score uses a combination of public activity, account age and burst timing. Private activity is invisible to this method.</p>
-      <p><a href="/verified">Read the scoring and privacy methodology</a></p>
+      <p><Link href="/verified">Read the scoring and privacy methodology</Link></p>
     </section>
     <section className="panel"><h2>Starring bursts by week</h2>
       <p>Counts include stars in five-minute bursts. Weeks with fewer than ten burst stars are omitted.</p>

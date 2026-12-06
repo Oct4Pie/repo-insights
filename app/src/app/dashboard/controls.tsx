@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -49,7 +50,7 @@ export function RepoActions({id, publicId, verificationId, verificationStatus, v
       {publicId && <><a href={`/share/${publicId}`}>View public page</a><a href={`/api/public/${publicId}/badge.svg`}>Badge SVG</a></>}
     </div>
     <h3>Verified Stars</h3>
-    <p>Opt in to publish an aggregate estimate for this public repository. <a href="/verified">Read the methodology</a>.</p>
+    <p>Opt in to publish an aggregate estimate for this public repository. <Link href="/verified">Read the methodology</Link>.</p>
     <div className="actions">
       <button disabled={busy} onClick={() => change('verification')}>{verificationId ? 'Disable Verified Stars' : 'Enable Verified Stars'}</button>
       {verificationReady && verificationId && <><a href={`/verified/${verificationId}`}>View star report</a><a href={`/verified/${verificationId}/badge.svg`}>Verified Stars badge</a></>}
