@@ -204,6 +204,9 @@ test('builds a public README embed and translates an OSS Insight thumbnail', asy
     {maxRedirects: 0});
   expect(old.status()).toBe(302);
   expect(old.headers().location).toBe('/widgets/demo/archify/contributors.svg?days=28&theme=dark');
+  const oldStats = await request.get('/widgets/official/compose-last-28-days-stats?repo_id=101', {maxRedirects: 0});
+  expect(oldStats.status()).toBe(302);
+  expect(oldStats.headers().location).toBe('/widgets?repo=demo/archify&type=activity');
   const image = await request.get(old.headers().location);
   expect(image.headers()['cache-control']).toContain('stale-while-revalidate');
   const staleKey = 'demo/archify/contributors/28';

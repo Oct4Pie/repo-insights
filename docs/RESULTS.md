@@ -45,4 +45,3 @@ Reproduce against a dedicated, migrated database with `cd app && npm run benchma
 The three public UTC hours beginning 2024-10-01 at 00:00 covered 235,136,759 compressed bytes. Dagster loaded 562,067 events from the landed Parquet into DuckDB. dbt built 205,735 active repository-months and two cohorts, and all seven dbt data tests passed. Spark 3.5.8 with `local[6]` completed the Parquet backfill in **15.72 seconds** of wall time. A bidirectional comparison found zero differences across all normalized event columns between Spark and dbt staging. The unknown-age cohort contained 187,193 active repositories in the sampled hours.
 
 Reproduce the build and parity check with the [pipeline commands](../pipeline/README.md#run-on-three-real-gh-archive-hours). The timing includes JVM startup and Parquet output.
-

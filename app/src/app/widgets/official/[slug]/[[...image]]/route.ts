@@ -4,12 +4,17 @@ import { repoName, widgetPath, type Widget } from '../../../../../lib/widget-opt
 
 const equivalents = new Map<string, Widget>([
   ['compose-activity-trends', 'activity'],
+  ['compose-last-28-days-stats', 'activity'],
   ['analyze-repo-activity-trends', 'activity'],
+  ['analyze-repo-recent-commits', 'activity'],
+  ['analyze-repo-recent-issues', 'activity'],
+  ['analyze-repo-recent-pull-requests', 'activity'],
   ['analyze-repo-pushes-and-commits-per-month', 'activity'],
   ['compose-recent-active-contributors', 'contributors'],
   ['compose-recent-top-contributors', 'contributors'],
   ['compose-contributors', 'contributors'],
   ['analyze-repo-recent-contributors', 'contributors'],
+  ['analyze-repo-recent-top-contributors', 'contributors'],
   ['analyze-repo-issue-open-to-first-responded', 'response'],
   ['analyze-repo-stars-history', 'stars'],
   ['analyze-repo-recent-stars', 'stars'],
