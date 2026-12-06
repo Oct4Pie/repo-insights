@@ -62,9 +62,18 @@ export async function collectWidget(repo: string, widget: Widget, days: WindowDa
     }
     return { items, partial: true };
   }
-  const listIssues = () => list('/issues?state=all&sort=created&direction=desc&per_page=100', issue, (item) => item.created_at);
+  const byCreation = '?state=all&sort=created&direction=desc&per_page=100';
+  async function listIssues() {
+    try {
+      return {...await list('/issues' + byCreation, issue, (item) => item.created_at), issuesDisabled: false};
+    } catch (error) {
+      if (!(error instanceof PublicGitHubError && error.status === 410)) throw error;
+      const pulls = await list('/pulls' + byCreation, issue, (item) => item.created_at);
+      return { ...pulls, items: pulls.items.map((item) => ({...item, pull_request: {}})), issuesDisabled: true };
+    }
+  }
   if (widget === 'response') {
-    const { items, partial } = await listIssues();
+    const { items, partial, issuesDisabled } = await listIssues();
     const rows: [string, string][] = [];
     for (const pull of [false, true]) {
       // The newest three openings of each kind keep the endpoint affordable for arbitrary repos.
@@ -84,7 +93,7 @@ export async function collectWidget(repo: string, widget: Widget, days: WindowDa
         if (Number.isFinite(first)) hours.push((first - opened) / 3_600_000);
       }
       const value = median(hours);
-      rows.push([pull ? 'Pull requests' : 'Issues', value === null ? `— (${sample.length} sampled)`
+      rows.push([pull ? 'Pull requests' : 'Issues', value === null ? (!pull && issuesDisabled ? 'Issues disabled' : `— (${sample.length} sampled)`)
         : `${value.toFixed(1)}h · ${hours.length}/${sample.length} responded`]);
     }
     return { subtitle: window, notes: 'Newest 3 openings per kind · maintainer replies only' + (partial ? ' · scan capped' : ''), rows };
@@ -115,5 +124,5 @@ export async function collectWidget(repo: string, widget: Widget, days: WindowDa
   return { subtitle: window, notes: 'Default branch commits · issues and PRs opened' + (commits.partial || issues.partial ? ' · scan capped' : ''),
     series: [{ label: 'Commits', values: counts(commits.items.map(commitDate)) },
       { label: 'PRs', values: counts(issues.items.filter((item) => item.pull_request).map((item) => item.created_at)) },
-      { label: 'Issues', values: counts(issues.items.filter((item) => !item.pull_request).map((item) => item.created_at)) }] };
+      ...(issues.issuesDisabled ? [] : [{ label: 'Issues', values: counts(issues.items.filter((item) => !item.pull_request).map((item) => item.created_at)) }])] };
 }

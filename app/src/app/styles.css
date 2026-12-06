@@ -42,7 +42,7 @@ table{border-collapse:collapse;width:100%;text-align:left;margin-top:.55rem}capt
 
 .widget-builder { display:grid; grid-template-columns:minmax(220px, .5fr) minmax(0, 1fr); gap:1rem; }
 .widget-form { display:grid; align-content:start; gap:.8rem; }
-.widget-form label { display:grid; gap:.35rem; }
+.widget-field, .widget-form label { display:grid; gap:.35rem; }
 .widget-preview img { display:block; width:100%; height:auto; }
 .widget-code { grid-column:1 / -1; }
 .widget-code textarea { width:100%; padding:.8rem; margin-bottom:.75rem; resize:vertical; background:transparent; color:inherit; border:1px solid #8996ab; border-radius:6px; }

@@ -167,6 +167,14 @@ describe('sync checkpoints', () => {
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
+  it('archives traffic and conversations when GitHub restricts the stargazer list', async () => {
+    respond((url) => url.pathname.endsWith('/stargazers') ? new Response(null, {status: 403}) : undefined);
+    expect(await syncOne(repo)).toBe('synced');
+    expect(await checkpoint()).toMatchObject({star_page: null, failures: 0});
+    expect((await pool.query('SELECT 1 FROM traffic WHERE repo_id=$1', [repo])).rowCount).toBe(28);
+    expect((await pool.query('SELECT 1 FROM conversations WHERE repo_id=$1', [repo])).rowCount).toBe(2);
+  });
+
   it('defers the throttled installation across owners and leaves other installations due', async () => {
     const same = await seedRepo(accountId + 1, 171, installation, 'fixture/same');
     const other = await seedRepo(accountId, 172, installation + 1, 'fixture/other');

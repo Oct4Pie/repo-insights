@@ -42,7 +42,9 @@ export async function publicGitHub<T>(repo: string, path: string, schema: z.ZodT
     await pool.query('UPDATE widget_http_cache SET checked_at=now() WHERE path=$1', [path]);
     return { data: schema.parse(cached.body), more: cached.next_page };
   }
-  if (response.status === 429 || response.status === 403 || response.headers.get('x-ratelimit-remaining') === '0') {
+  const secondaryLimit = response.status === 403 && /secondary rate limit/i.test(await response.text());
+  if (response.status === 429 || response.headers.get('x-ratelimit-remaining') === '0' ||
+      (response.status === 403 && (response.headers.has('retry-after') || secondaryLimit))) {
     const retry = response.headers.get('retry-after');
     const reset = response.headers.get('x-ratelimit-reset');
     const later = retry ? (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry))

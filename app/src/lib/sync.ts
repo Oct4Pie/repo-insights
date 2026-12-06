@@ -111,7 +111,13 @@ export async function syncOne(id: string) {
       const base = '/repos/' + repo.full_name.split('/').map(encodeURIComponent).join('/');
       await syncTraffic(lock, repo, base, token);
       await syncDownloads(lock, repo, base, token);
-      await syncStars(lock, repo, base, token);
+      try {
+        await syncStars(lock, repo, base, token);
+      } catch (error) {
+        // GitHub may restrict individual stars while still granting traffic and conversation access.
+        if (!(error instanceof GitHubError && !error.retryAt && [403, 404].includes(error.status))) throw error;
+        await lock.query('UPDATE repositories SET star_page=NULL WHERE id=$1', [id]);
+      }
       await syncConversations(lock, repo, base, token);
       await lock.query(`UPDATE repositories SET synced_at=$2,next_sync=now()+interval '1 day',
         failures=0,sync_error=null,issues_page=null WHERE id=$1`, [id, started]);
