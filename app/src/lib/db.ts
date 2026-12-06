@@ -3,7 +3,9 @@ import { Pool, type PoolClient } from 'pg';
 
 const globalDb = globalThis as typeof globalThis & { repoInsightsPool?: Pool };
 export const pool = globalDb.repoInsightsPool ?? new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: process.env.DATABASE_URL ?? (process.env.NODE_ENV === 'production'
+    ? undefined
+    : 'postgres://postgres:local-insights@127.0.0.1:55432/insights'),
   max: Number(process.env.DB_POOL_SIZE ?? 10),
   statement_timeout: 15_000,
 });
