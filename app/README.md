@@ -4,46 +4,30 @@ This part can run independently with Node.js 22, npm, and Postgres. Database mig
 
 ## Development
 
-Start only the database from the repository root with `docker compose up -d --wait postgres`. Then run:
+Run `./scripts/start.sh` from the repository root for the local Docker app. It starts Postgres, applies migrations, runs the Next server, and runs the local schedule. Docker binds the web port to loopback. Data is stored in the project's volume.
+
+Run `TEST_PART=web make test` from the root to build OpenNext, start Wrangler in local mode, and verify the Worker against Docker Postgres. The test runner stages the versioned app files into a scratch directory and supplies both database connection strings. It also runs Vitest and Playwright.
+
+To work on a fresh local app checkout with a dedicated Postgres instance, set `DATABASE_URL` and `DATABASE_URL_UNPOOLED` to that instance. Set `GITHUB_MODE=fixture` and set `APP_ORIGIN` to the loopback URL you use.
 
 ```sh
 cd app
 npm ci
-export DATABASE_URL=postgres://postgres:local-insights@127.0.0.1:55432/insights
-export GITHUB_MODE=fixture APP_ORIGIN=http://localhost:3000
 npm run migrate
-npm run dev
+npm run dev -- --port <free-port>
 ```
 
-Run `npm run worker` with the same environment in a second terminal. Use `npm run worker -- --once` for a one-shot scheduler. `DATABASE_URL`, `APP_ORIGIN`, GitHub App settings, notification providers and pool size are environment variables. See [the example](.env.example).
-
-## Verify
-
-Run `make test` from the repository root for the full suite and an automatically managed database. For web-only work, use a dedicated Postgres database because tests create and delete fixture accounts. Without `DATABASE_URL`, local app commands use the demo database at `127.0.0.1:55432/insights`.
-
-```sh
-docker compose exec -T postgres createdb -U postgres insights_test
-cd app
-export DATABASE_URL=postgres://postgres:local-insights@127.0.0.1:55432/insights_test
-npm ci
-npm run migrate
-npm run lint
-npm run typecheck
-npm test
-npx playwright install chromium
-npm run e2e
-npm run build
-```
-
-With the Docker demo running, `npm run lighthouse` exercises the production home page and signed-in dashboard against Chromium. It exits nonzero below 95 and writes reports to `../.local/lighthouse/`. Set `LIGHTHOUSE_OUTPUT` to use another directory.
+Run `npm run worker -- --once` with the same environment to run one scheduled cycle. For a local Worker, export `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="$DATABASE_URL"`, run `npm run workers:build`, then `npm run workers:dev -- --port <free-port> --var GITHUB_MODE:fixture --var APP_ORIGIN:"$APP_ORIGIN" --var DATABASE_URL_UNPOOLED:"$DATABASE_URL_UNPOOLED"`. Use `/__scheduled` to trigger the configured schedule manually.
 
 ## API
 
 | Route | Access | Purpose |
 | --- | --- | --- |
+| `GET /widgets/{owner}/{repo}/{type}.svg` | Public | Live README chart with `days=28\|90` and `theme=light\|dark`. |
+| `GET /verified/{id}`, `GET /verified/{id}/badge.svg` | Opt-in public ID | Aggregate estimate and badge. |
 | `GET /api/dashboard` | Browser session or Android bearer | Supported inputs are `repo`, ISO `start` and `end`, and `format=csv`. Dates are inclusive UTC dates. |
 | `GET /api/events` | Browser session | SSE activity with optional `repo`. A reconnect sends its last event ID and continues from there. |
-| `PATCH /api/repos/{id}` | Same-origin browser session | Queue a sync or change public sharing. Use `{"action":"sync"}` or `{"action":"share","enabled":true}`. |
+| `PATCH /api/repos/{id}` | Same-origin browser session | Queue a sync, change sharing, or change verification consent. Use `{"action":"sync"}`, `{"action":"share","enabled":true}`, or `{"action":"verification","enabled":true}`. |
 | `PATCH /api/account`, `DELETE /api/account` | Same-origin browser session | Set or clear email preferences, or delete the signed-in account. |
 | `POST /api/mobile-session` | Same-origin browser session | Mint a scoped Android token. Only the hash is stored. |
 | `PUT /api/device` | Android bearer | Associate a Firebase device token with the signed-in account. |

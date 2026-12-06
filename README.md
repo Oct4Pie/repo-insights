@@ -1,35 +1,40 @@
 # Repo Insights
 
-Repo Insights helps open-source maintainers keep GitHub traffic after the 14-day window closes. Compare views, clones, stars, release downloads and maintainer response times across repositories, or share a read-only dashboard.
+Repo Insights gives open-source maintainers live GitHub charts to embed in READMEs. Connect the GitHub App to publish an aggregate Verified Stars estimate and keep your repository's traffic history.
 
-![Repo Insights dashboard in Chromium showing views, clones, stars and a daily traffic chart for two fixture repositories](docs/media/dashboard.png)
+OSS Insight froze its README widgets on December 4, 2026. Projects like hiddify-app received notices to migrate their embeds. GitHub now offers aggregate star history while restricting lists of individual stargazers, which gives public charts and installed verification different data sources. [OSS Insight shutdown](https://ossinsight.io/blog/ossinsight-is-shutting-down) · [Maintainer notice](https://github.com/hiddify/hiddify-app/issues/2668) · [GitHub aggregate star history](https://docs.github.com/en/rest/activity/starring#get-repository-star-history)
 
-The screenshot uses fixture data for Archify and ToolBridge. **Real users: 0.** The demo runs locally.
+![Repo Insights README widget builder running in Chromium](docs/media/widgets.png)
 
-## Run
+## Quick start
+
+With Docker Compose and Node.js 22 or newer installed, run from your checkout:
 
 ```sh
-docker compose up --build --wait
+./scripts/start.sh
 ```
 
-Open [localhost:3000](http://localhost:3000), choose **Sign in with GitHub**, then **Connect repositories**. The fixture worker syncs within a few seconds. Refresh to see the charts. Stop the demo with `docker compose down`.
+Open the printed `/widgets` URL. Pick a widget and copy the responsive light/dark embed. This local demo uses synthetic GitHub data. Try **Dashboard → Sign in with GitHub → Connect repositories** to explore the archive and enable Verified Stars for Archify. The local scheduler checks for work every minute. Press Ctrl+C to stop the demo. To persist the same archive across launches, set `COMPOSE_PROJECT_NAME` to the same unique name each time.
 
-## Test
+For live **public** widgets locally, use `GITHUB_MODE=live ./scripts/start.sh`. Enter a public repository such as `cli/cli`. You can play back live charts with no credentials and GitHub's public rate limit applies. For embeds that README readers can reach and a production GitHub App, use the [Workers and Neon runbook](docs/ROADMAP.md). Replacing an existing embed takes one URL change for supported shapes. [OSS Insight migration guide](docs/MIGRATION.md)
+
+## Alternatives
+
+- **RepoStars** specializes in comparing full star histories and offers more themes and image exports. Repo Insights offers shorter star windows alongside activity, contributor, response-time and download widgets. [RepoStars](https://github.com/TheOrcDev/repostars)
+- **OSS Insight** covered a broader catalog including organization, developer, and regional charts. Repo Insights replaces common repository embeds and adds an installed, revocable star estimate. [OSS Insight catalog](https://next.ossinsight.io/widgets)
+
+## Verification and measurements
 
 ```sh
 make test
 ```
 
-[Prerequisites and what the suite covers](docs/REVIEW_GUIDE.md#tests)
+The suite runs unit and Postgres integration tests, Chromium journeys, OpenNext/Wrangler smoke tests, the historical archive pipeline, and Android checks. Install Node.js 22.19+, Python 3.12, JDK 17, Docker Compose, and Android SDK platform 35 with build-tools 35.0.0. CI uses the same command for each component via `TEST_PART`.
 
-## Architecture
-
-Next.js serves dashboards, REST, GraphQL and an SSE activity feed. A separate worker collects GitHub metrics into Postgres. Dagster, DuckDB, Spark and dbt turn public GH Archive events into comparison cohorts. The Jetpack Compose companion caches dashboards for offline use. [Design and tradeoffs](docs/DESIGN.md)
-
-## Measured results
-
-Lighthouse accessibility scored **100/100** on the home page and signed-in dashboard. With two years of daily data across 50 repositories, dashboard queries took **317 ms p95** across all repos and **17 ms p95** for one in the quieter local run. [Workloads and results](docs/RESULTS.md)
+With two years of synthetic data across 50 repositories, the existing archive dashboard query took **317 ms p95** across all repositories and **17 ms p95** for one on an Apple M5 Max. [Workloads and local results](docs/RESULTS.md)
 
 ## How this was built
 
-Built with AI coding agents. Verified with a code review, automated tests against Postgres and Chromium, a public GH Archive backfill, an Android build and a fresh-clone run. [Review guide](docs/REVIEW_GUIDE.md) · [Hosted checks and launch steps](docs/NEXT_STEPS.md)
+Built with AI coding agents and checked through source review, automated tests, and local measurements. [Design](docs/DESIGN.md) · [Development and API](app/README.md) · [Roadmap](docs/ROADMAP.md)
+
+[MIT License](LICENSE)
