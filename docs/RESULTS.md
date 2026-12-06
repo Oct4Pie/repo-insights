@@ -30,16 +30,16 @@ Lighthouse scored the Docker production build **100/100** on the home page and *
 - The real SMTP transport delivered one digest and one spike notification to a local Mailpit sink. Rerunning the worker produced no extra messages in that check.
 - GCP Terraform passed formatting, provider schema validation and TFLint locally.
 
-## Second-pass test suite
+## Test suite
 
-Measured December 5, 2026 on the same Apple M5 Max (18 CPU cores, 128 GiB RAM). The suite ran native Node.js 22.18, Python 3.12 and JDK 17, desktop Chromium, and disposable Postgres 17 in Docker. Web and browser tests used synthetic GitHub responses and seeded Postgres data. The pipeline fixture landed 233 events from six synthetic archive hours. dbt produced 229 unique events, 14 repository-months and 10 cohorts. Spark `local[2]` matched every normalized event and UTC month from dbt after discarding three malformed rows added to the explicit Parquet input.
+Measured December 5, 2026 on the same Apple M5 Max (18 CPU cores, 128 GiB RAM). The second and third passes ran native Node.js 22.18, Python 3.12 and JDK 17, desktop Chromium, and disposable Postgres 17 in Docker. Web and browser tests used synthetic GitHub responses and seeded Postgres data. The second-pass pipeline fixture landed 233 events from six synthetic archive hours. dbt produced 229 unique events, 14 repository-months and 10 cohorts. Spark `local[2]` matched every normalized event and UTC month from dbt after discarding three malformed rows added to the explicit Parquet input.
 
-| Suite | First pass | Second pass |
-| --- | ---: | ---: |
-| Web and Postgres (Vitest) | 5 | 31 |
-| Desktop Chromium (Playwright) | 2 | 4 |
-| Archive and transforms (pytest) | 1 | 5 |
-| Android JVM (JUnit) | 2 | 4 |
-| **Total** | **10** | **44** |
+| Suite | First pass | Second pass | Third pass |
+| --- | ---: | ---: | ---: |
+| Web and Postgres (Vitest) | 5 | 31 | 37 |
+| Desktop Chromium (Playwright) | 2 | 4 | 4 |
+| Archive and transforms (pytest) | 1 | 5 | 5 |
+| Android JVM (JUnit) | 2 | 4 | 4 |
+| **Total** | **10** | **44** | **50** |
 
-The pipeline fixture also ran all seven existing dbt data tests within pytest. Those checks are outside the totals in the table. Code coverage was not measured. Run `make test` to reproduce the second pass.
+The pipeline fixture also ran all seven existing dbt data tests within pytest. Those checks are outside the totals in the table. Code coverage was not measured. Run `make test` to reproduce the third pass.
