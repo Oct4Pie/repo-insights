@@ -41,6 +41,16 @@ try {
     assert.match(response.headers.get('content-type'), /^image\/svg\+xml/);
     assert.match(await response.text(), /#101725/);
   }
+  const stalePath = '/widgets/demo/archify/stars.svg?days=90&theme=dark';
+  await database.query(`UPDATE widget_snapshots SET checked_at=now()-interval '7 hours',next_refresh=now()
+    WHERE key='demo/archify/stars/90'`);
+  const stale = await request(stalePath);
+  assert.equal(stale.headers.get('x-repo-insights-snapshot'), 'stale');
+  await verifySoon(async () => {
+    const {rows: [row]} = await database.query(`SELECT checked_at > now()-interval '1 minute' AS fresh
+      FROM widget_snapshots WHERE key='demo/archify/stars/90'`);
+    assert.equal(row.fresh, true);
+  });
   await database.query('INSERT INTO accounts(id,login) VALUES ($1,$2)', [fixtureAccount, 'local-cron-fixture']);
   const {rows: [repo]} = await database.query(`INSERT INTO repositories(account_id,github_id,installation_id,full_name,created_on)
     VALUES ($1,101,100,'demo/Archify',current_date) RETURNING id`, [fixtureAccount]);

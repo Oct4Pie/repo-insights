@@ -1,4 +1,6 @@
 import {afterAll, beforeEach, expect, it, vi} from 'vitest';
+import type {z} from 'zod';
+import * as githubClient from '../src/lib/github';
 import {pool} from '../src/lib/db';
 import {recordDelivery} from '../src/lib/webhooks';
 import {changeVerification, scanVerifiedStars, verifiedReport} from '../src/lib/verified-stars';
@@ -44,5 +46,38 @@ it.each(['privatized', 'transferred', 'renamed'])('revokes an already published 
     expect(await scanVerifiedStars(repo)).toBe('skipped');
   } finally {
     await pool.query('DELETE FROM deliveries WHERE id=$1', [delivery]);
+  }
+});
+
+it('cannot publish a scan that was in flight when consent was revoked and re-enabled', async () => {
+  const prior = (await changeVerification(repo, user, true))!.generation!;
+  const reached = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const github = githubClient.github;
+  const spy = vi.spyOn(githubClient, 'github').mockImplementation(async function<T>(
+    path: string, schema: z.ZodType<T>, token: string, init?: RequestInit,
+  ) {
+    if (path.includes('/stargazers?')) {
+      reached.resolve();
+      await resume.promise;
+    }
+    return github(path, schema, token, init);
+  });
+  const scan = scanVerifiedStars(repo);
+  try {
+    await Promise.race([reached.promise, scan.then(() => { throw new Error('Scan did not fetch stargazers'); })]);
+    await changeVerification(repo, user, false);
+    const replacement = (await changeVerification(repo, user, true))!.generation!;
+    expect(replacement).not.toBe(prior);
+    resume.resolve();
+    expect(await scan).toBe('ready');
+    expect(await verifiedReport(prior)).toBeUndefined();
+    expect(await verifiedReport(replacement)).toBeUndefined();
+    expect(await scanVerifiedStars(repo)).toBe('ready');
+    expect(await verifiedReport(replacement)).toBeDefined();
+  } finally {
+    resume.resolve();
+    await scan;
+    spy.mockRestore();
   }
 });

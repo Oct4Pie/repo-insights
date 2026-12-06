@@ -13,7 +13,12 @@ const requestPools = new WeakMap<object, Pools>();
 function createPool(connectionString: string | undefined, max: number, worker = false, maxUses?: number) {
   const options = worker ? { idleTimeoutMillis: 500, maxUses } : { statement_timeout: 15_000 };
   const pool = new Pool({ connectionString, max, connectionTimeoutMillis: 10_000, ...options });
-  pool.on('error', () => console.error('An idle Postgres client disconnected'));
+  // In Workers the socket can close while pg is finishing an already-released one-use client.
+  const released = new WeakSet<object>();
+  if (maxUses === 1) pool.on('release', (_, client) => released.add(client));
+  pool.on('error', (_, client) => {
+    if (!released.has(client)) console.error('An idle Postgres client disconnected');
+  });
   return pool;
 }
 

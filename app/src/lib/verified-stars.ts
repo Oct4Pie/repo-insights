@@ -17,7 +17,7 @@ const packageInfo = z.object({
 });
 type Usage = z.infer<typeof packageInfo>;
 type Report = StarScore & { generatedAt: string; packageUsage: Usage | null };
-type ScanRepo = {generation: string; github_id: string; installation_id: string; full_name: string};
+type ScanRepo = {generation: string; scan_lease: string; github_id: string; installation_id: string; full_name: string};
 const statuses = {
   pending: 'Waiting for the next scheduled scan.',
   scanning: 'Scanning the installed repository.',
@@ -113,9 +113,9 @@ async function analyze(repo: ScanRepo) {
 
 export async function scanVerifiedStars(repoId: string) {
   const {rows: [repo]} = await pool.query<ScanRepo>(`UPDATE verified_stars s SET
-    next_scan=now()+interval '30 minutes',status='scanning' FROM repositories r
+    next_scan=now()+interval '30 minutes',scan_lease=gen_random_uuid(),status='scanning' FROM repositories r
     WHERE s.repo_id=$1 AND s.next_scan<=now() AND r.id=s.repo_id AND r.available
-    RETURNING s.generation,r.installation_id,r.github_id,r.full_name`, [repoId]);
+    RETURNING s.generation,s.scan_lease,r.installation_id,r.github_id,r.full_name`, [repoId]);
   if (!repo) return 'skipped';
   let result: {status: string; report?: Report};
   let retryAt: Date | null = null;
@@ -127,13 +127,14 @@ export async function scanVerifiedStars(repoId: string) {
     result = {status: inaccessible ? 'unavailable' : 'retry'};
   }
   if (result.status === 'revoked') {
-    await pool.query('DELETE FROM verified_stars WHERE repo_id=$1 AND generation=$2', [repoId, repo.generation]);
+    await pool.query('DELETE FROM verified_stars WHERE repo_id=$1 AND generation=$2 AND scan_lease=$3',
+      [repoId, repo.generation, repo.scan_lease]);
   } else {
-    await pool.query(`UPDATE verified_stars SET status=$3,
+    await pool.query(`UPDATE verified_stars SET status=$3,scan_lease=null,
       next_scan=greatest(coalesce($5,now()), now()+CASE WHEN $3='ready' THEN interval '7 days'
         WHEN $3='retry' THEN interval '1 hour' ELSE interval '1 day' END),
-      report=CASE WHEN $3='retry' THEN report ELSE $4 END WHERE repo_id=$1 AND generation=$2`,
-    [repoId, repo.generation, result.status, result.report ? JSON.stringify(result.report) : null, retryAt]);
+      report=CASE WHEN $3='retry' THEN report ELSE $4 END WHERE repo_id=$1 AND generation=$2 AND scan_lease=$6`,
+    [repoId, repo.generation, result.status, result.report ? JSON.stringify(result.report) : null, retryAt, repo.scan_lease]);
   }
   return result.status;
 }

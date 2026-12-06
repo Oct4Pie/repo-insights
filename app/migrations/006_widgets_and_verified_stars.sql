@@ -25,6 +25,7 @@ CREATE TABLE verified_stars (
   repo_id uuid PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
   generation uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
   next_scan timestamptz NOT NULL DEFAULT now(),
+  scan_lease uuid,
   report jsonb,
   status text NOT NULL DEFAULT 'pending'
 );
