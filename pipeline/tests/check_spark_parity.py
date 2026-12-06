@@ -1,4 +1,5 @@
 """Compare every normalized event between the dbt and Spark outputs."""
+
 import argparse
 from pathlib import Path
 
@@ -17,12 +18,15 @@ with duckdb.connect(str(DATA / "insights.duckdb"), read_only=True) as db:
             timezone('UTC',created_at),action,ref_type
         FROM read_parquet(?)
     """
-    count = db.execute(f"""
+    count = db.execute(
+        f"""
         SELECT count(*) FROM (
             (SELECT * FROM stg_events EXCEPT ALL {spark})
             UNION ALL
             ({spark} EXCEPT ALL SELECT * FROM stg_events)
         )
-    """, [parquet, parquet]).fetchone()[0]
+    """,
+        [parquet, parquet],
+    ).fetchone()[0]
     assert count == 0, f"Spark and dbt differed on {count} records"
     print("Spark and dbt normalized events match")

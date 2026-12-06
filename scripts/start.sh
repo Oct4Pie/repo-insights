@@ -2,7 +2,6 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-# Select a free loopback web port and share its origin with the app.
 export WEB_PORT="${WEB_PORT:-$(node --input-type=module -e '
   import {createServer} from "node:net";
   const server = createServer().listen(0, "127.0.0.1", () => {

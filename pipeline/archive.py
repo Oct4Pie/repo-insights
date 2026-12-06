@@ -1,4 +1,5 @@
 """Download public GH Archive hours, normalize them and build benchmark marts."""
+
 import argparse
 import gzip
 import json
@@ -32,8 +33,12 @@ def download(start, count):
             continue
         temp = target.with_suffix(".part")
         try:
-            with (urlopen(f"https://data.gharchive.org/{name}.json.gz", timeout=90) as source,
-                  temp.open("wb") as output):
+            with (
+                urlopen(
+                    f"https://data.gharchive.org/{name}.json.gz", timeout=90
+                ) as source,
+                temp.open("wb") as output,
+            ):
                 shutil.copyfileobj(source, output)
             with gzip.open(temp) as compressed:
                 while compressed.read(1024 * 1024):
@@ -54,14 +59,17 @@ def land(raw, parquet):
             # Only normalized public fields are retained. Payload content and actor identity are omitted.
             temp = target.with_suffix(".part")
             try:
-                db.execute(f"""
+                db.execute(
+                    f"""
                   COPY (SELECT id AS event_id, type AS event_type, created_at,
                     repo.id AS repo_id, repo.name AS repo_name, payload.action AS action,
                     payload.ref_type AS ref_type
                     FROM read_ndjson(?, columns={{ {column_map()} }}, maximum_object_size=67108864)
                     WHERE id IS NOT NULL AND repo.id IS NOT NULL AND created_at IS NOT NULL)
                   TO ? (FORMAT PARQUET, COMPRESSION ZSTD)
-                """, [str(source), str(temp)])
+                """,
+                    [str(source), str(temp)],
+                )
                 temp.replace(target)
             finally:
                 temp.unlink(missing_ok=True)
@@ -79,26 +87,39 @@ def load_duckdb(parquet, database):
     database.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(database)) as db:
         db.execute("SET TimeZone='UTC'")
-        db.execute("CREATE OR REPLACE TABLE archive_events AS SELECT * FROM read_parquet(?)",
-                   [str(parquet / "*.parquet")])
+        db.execute(
+            "CREATE OR REPLACE TABLE archive_events AS SELECT * FROM read_parquet(?)",
+            [str(parquet / "*.parquet")],
+        )
 
 
 def build_dbt():
     subprocess.run(
-        [str(Path(sys.executable).with_name("dbt")),
-         "build", "--profiles-dir", ".", "--target", "local"],
-        cwd=ROOT / "dbt", check=True,
+        [
+            str(Path(sys.executable).with_name("dbt")),
+            "build",
+            "--profiles-dir",
+            ".",
+            "--target",
+            "local",
+        ],
+        cwd=ROOT / "dbt",
+        check=True,
     )
 
 
 def export(database, target, parquet=DATA / "parquet"):
     with duckdb.connect(str(database), read_only=True) as db:
         columns = ("month", "age_band", "popularity", "sample_size", "median_stars")
-        rows = db.execute(f"SELECT {','.join(columns)} FROM benchmark_cohorts ORDER BY 1,2,3").fetchall()
+        rows = db.execute(
+            f"SELECT {','.join(columns)} FROM benchmark_cohorts ORDER BY 1,2,3"
+        ).fetchall()
     observed = defaultdict(list)
     for source in sorted(parquet.glob("*.parquet")):
         hour = datetime.strptime(source.stem, "%Y-%m-%d-%H").replace(tzinfo=UTC)
-        observed[hour.date().replace(day=1)].append(hour.isoformat().replace("+00:00", "Z"))
+        observed[hour.date().replace(day=1)].append(
+            hour.isoformat().replace("+00:00", "Z")
+        )
     result = [
         dict(zip(columns, row, strict=True), observed_hours=sorted(observed[row[0]]))
         for row in rows

@@ -1,4 +1,5 @@
 """Run with dagster job execute -f definitions.py -j ecosystem_benchmarks."""
+
 from dagster import Definitions, asset, define_asset_job
 
 from archive import DATA, build_dbt, export, land, load_duckdb

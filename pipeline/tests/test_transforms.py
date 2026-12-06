@@ -17,21 +17,41 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.fixture(scope="module")
 def transformed(tmp_path_factory):
     project = tmp_path_factory.mktemp("transforms")
-    shutil.copytree(ROOT / "dbt", project / "dbt", ignore=shutil.ignore_patterns(
-        "target", "logs", "dbt_packages", ".user.yml",
-    ))
+    shutil.copytree(
+        ROOT / "dbt",
+        project / "dbt",
+        ignore=shutil.ignore_patterns(
+            "target",
+            "logs",
+            "dbt_packages",
+            ".user.yml",
+        ),
+    )
     data = project / "data"
     raw = data / "raw"
     raw.mkdir(parents=True)
     hours = defaultdict(list)
 
-    def event(event_id, repo, timestamp, kind="WatchEvent", action="started", ref=None, name="test/repo"):
+    def event(
+        event_id,
+        repo,
+        timestamp,
+        kind="WatchEvent",
+        action="started",
+        ref=None,
+        name="test/repo",
+    ):
         dt = datetime.fromisoformat(timestamp).astimezone(UTC)
         hour = f"{dt:%Y-%m-%d}-{dt.hour}"
-        hours[hour].append({
-            "id": event_id, "type": kind, "created_at": timestamp,
-            "repo": {"id": repo, "name": name}, "payload": {"action": action, "ref_type": ref},
-        })
+        hours[hour].append(
+            {
+                "id": event_id,
+                "type": kind,
+                "created_at": timestamp,
+                "repo": {"id": repo, "name": name},
+                "payload": {"action": action, "ref_type": ref},
+            }
+        )
 
     for repo, created, prior in [
         (1, "2023-10-01T00:00:00Z", 9),
@@ -56,26 +76,50 @@ def transformed(tmp_path_factory):
 
     for source in ("archive.py", "definitions.py"):
         shutil.copyfile(ROOT / source, project / source)
-    # Use the production Dagster job and dbt profiles with disposable inputs.
     subprocess.run(
-        [str(Path(sys.executable).with_name("dagster")), "job", "execute",
-         "-f", "definitions.py", "-j", "ecosystem_benchmarks"],
-        cwd=project, check=True, env={
-            **os.environ, "DAGSTER_HOME": str(project), "DAGSTER_DISABLE_TELEMETRY": "1",
+        [
+            str(Path(sys.executable).with_name("dagster")),
+            "job",
+            "execute",
+            "-f",
+            "definitions.py",
+            "-j",
+            "ecosystem_benchmarks",
+        ],
+        cwd=project,
+        check=True,
+        env={
+            **os.environ,
+            "DAGSTER_HOME": str(project),
+            "DAGSTER_DISABLE_TELEMETRY": "1",
             "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
         },
     )
     return data
 
 
-def test_dbt_resolves_conflicting_events_and_assigns_utc_months_and_cohort_boundaries(transformed):
+def test_dbt_deduplication_and_cohort_boundaries(transformed):
     with duckdb.connect(str(transformed / "insights.duckdb"), read_only=True) as db:
         assert db.execute("""
             SELECT event_id,repo_id,repo_name,created_at,event_type,action
             FROM stg_events WHERE event_id IN ('conflict','current-1') ORDER BY event_id
         """).fetchall() == [
-            ("conflict", 5, "test/repo", datetime(2024, 10, 1, 0, 30), "WatchEvent", "started"),
-            ("current-1", 1, "test/repo", datetime(2024, 10, 1), "WatchEvent", "started"),
+            (
+                "conflict",
+                5,
+                "test/repo",
+                datetime(2024, 10, 1, 0, 30),
+                "WatchEvent",
+                "started",
+            ),
+            (
+                "current-1",
+                1,
+                "test/repo",
+                datetime(2024, 10, 1),
+                "WatchEvent",
+                "started",
+            ),
         ]
         assert db.execute("""
             SELECT repo_id,stars,age_band,popularity FROM repository_months
@@ -90,34 +134,53 @@ def test_dbt_resolves_conflicting_events_and_assigns_utc_months_and_cohort_bound
         ]
 
 
-def test_cohort_export_includes_exact_median_and_only_observed_hours(transformed):
+def test_export_median_and_observed_hours(transformed):
     rows = json.loads((transformed / "benchmarks.json").read_text())
-    cohort = next(row for row in rows if (row["month"], row["age_band"], row["popularity"])
-                  == ("2024-10-01", "unknown", "under_10"))
+    cohort = next(
+        row
+        for row in rows
+        if (row["month"], row["age_band"], row["popularity"])
+        == ("2024-10-01", "unknown", "under_10")
+    )
     assert cohort == {
-        "month": "2024-10-01", "age_band": "unknown", "popularity": "under_10",
-        "sample_size": 2, "median_stars": 0.5,
+        "month": "2024-10-01",
+        "age_band": "unknown",
+        "popularity": "under_10",
+        "sample_size": 2,
+        "median_stars": 0.5,
         "observed_hours": ["2024-10-01T00:00:00Z", "2024-10-01T02:00:00Z"],
     }
 
 
-def test_spark_backfill_matches_dbt_for_explicit_parquet_with_invalid_keys(transformed, tmp_path):
+def test_spark_and_dbt_filter_invalid_keys(transformed, tmp_path):
     # Explicit Parquet may come from outside land(), so include rows that land() normally filters.
     source = tmp_path / "external.parquet"
     output = tmp_path / "spark"
     with duckdb.connect(str(transformed / "insights.duckdb"), read_only=True) as db:
-        db.execute("""
+        db.execute(
+            """
             COPY (
                 SELECT * FROM archive_events
                 UNION ALL SELECT null,'WatchEvent',TIMESTAMPTZ '2024-10-01T00:00:00Z',5,'invalid','started',null
                 UNION ALL SELECT 'invalid-repo','WatchEvent',TIMESTAMPTZ '2024-10-01T00:00:00Z',null,'invalid','started',null
                 UNION ALL SELECT 'invalid-time','WatchEvent',null,5,'invalid','started',null
             ) TO ? (FORMAT PARQUET)
-        """, [str(source)])
+        """,
+            [str(source)],
+        )
     subprocess.run(
-        [sys.executable, str(ROOT / "backfill.py"), "--master", "local[2]",
-         "--input", str(source), "--output", str(output)],
-        check=True, env={**os.environ, "SPARK_LOCAL_IP": "127.0.0.1"},
+        [
+            sys.executable,
+            str(ROOT / "backfill.py"),
+            "--master",
+            "local[2]",
+            "--input",
+            str(source),
+            "--output",
+            str(output),
+        ],
+        check=True,
+        env={**os.environ, "SPARK_LOCAL_IP": "127.0.0.1"},
     )
     with duckdb.connect(str(transformed / "insights.duckdb"), read_only=True) as db:
         spark = """
@@ -125,12 +188,19 @@ def test_spark_backfill_matches_dbt_for_explicit_parquet_with_invalid_keys(trans
             FROM read_parquet(?)
         """
         expected = "SELECT *,strftime(created_at,'%Y-%m') FROM stg_events"
-        diff = db.execute(f"""
+        diff = db.execute(
+            f"""
             ({expected} EXCEPT ALL {spark})
             UNION ALL
             ({spark} EXCEPT ALL {expected})
-        """, [str(output / "**" / "*.parquet")] * 2).fetchall()
+        """,
+            [str(output / "**" / "*.parquet")] * 2,
+        ).fetchall()
         assert diff == []
         assert sorted(path.name for path in output.glob("month=*")) == [
-            "month=2021-09", "month=2021-10", "month=2023-10", "month=2024-09", "month=2024-10",
+            "month=2021-09",
+            "month=2021-10",
+            "month=2023-10",
+            "month=2024-09",
+            "month=2024-10",
         ]
