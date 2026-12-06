@@ -33,7 +33,7 @@ export async function publicGitHub<T>(repo: string, path: string, schema: z.ZodT
     return { data: schema.parse(cached.body), more: cached.next_page };
   }
   if (!await reserveWidgetRequest(repo)) throw new PublicGitHubError(429);
-  const headers = new Headers({ accept: 'application/vnd.github+json', 'x-github-api-version': '2026-03-10' });
+  const headers = new Headers({ accept: 'application/vnd.github+json', 'user-agent': 'Repo-Insights', 'x-github-api-version': '2026-03-10' });
   if (cached?.etag) headers.set('if-none-match', cached.etag);
   const response = demo() ? fixture(url) : await fetch(url, {
     headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(4_000),

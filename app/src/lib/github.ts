@@ -24,7 +24,7 @@ export async function github<T>(path: string, schema: z.ZodType<T>, token: strin
   const response = demo() ? fixture(url) : await fetch(url, {
     ...init, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(20_000),
     headers: {
-      accept: 'application/vnd.github+json', authorization: `Bearer ${token}`,
+      accept: 'application/vnd.github+json', 'user-agent': 'Repo-Insights', authorization: `Bearer ${token}`,
       'x-github-api-version': '2022-11-28', ...init?.headers,
     },
   });
