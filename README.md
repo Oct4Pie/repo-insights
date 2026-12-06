@@ -1,42 +1,41 @@
 # Repo Insights
 
-Repo Insights gives open-source maintainers live GitHub charts to embed in READMEs. Connect the GitHub App to publish an aggregate Verified Stars estimate and keep your repository's traffic history.
+Repo Insights makes GitHub charts you can embed in a README. Install the GitHub App to archive repository traffic and optionally publish a Verified Stars estimate.
 
-OSS Insight froze its README widgets on December 4, 2026. Projects like hiddify-app received notices to migrate their embeds. GitHub now offers aggregate star history while restricting lists of individual stargazers, which gives public charts and installed verification different data sources. [OSS Insight shutdown](https://ossinsight.io/blog/ossinsight-is-shutting-down) · [Maintainer notice](https://github.com/hiddify/hiddify-app/issues/2668) · [GitHub aggregate star history](https://docs.github.com/en/rest/activity/starring#get-repository-star-history)
+OSS Insight froze its README widgets on December 4, 2026, leaving maintainers with stale charts. GitHub's aggregate star history can power public charts, while the installed app can use individual stargazer data for the estimate. [Shutdown notice](https://ossinsight.io/blog/ossinsight-is-shutting-down) · [Maintainer migration](https://github.com/hiddify/hiddify-app/issues/2668) · [GitHub star history API](https://docs.github.com/en/rest/activity/starring#get-repository-star-history)
 
-![Repo Insights widget builder showing live GitHub CLI activity in Chromium](docs/media/live-widgets.png)
+![Live GitHub CLI activity in the widget builder](docs/media/live-widgets.png)
 
 ## Quick start
 
-With Docker Compose and Node.js 22 or newer installed, run from your checkout:
+Install Docker Compose and Node.js 22 or newer, then run:
 
 ```sh
 ./scripts/start.sh
 ```
 
-Open the printed `/widgets` URL when the server is ready. Pick a widget and copy the responsive light/dark embed. This local demo uses synthetic GitHub data. Try **Dashboard → Sign in with GitHub → Connect repositories** to explore the archive and enable Verified Stars for Archify. The local scheduler checks for work every minute. Press Ctrl+C to stop the demo. To persist the same archive across launches, set `COMPOSE_PROJECT_NAME` to the same unique name each time.
+Open the printed URL and copy a light/dark embed from the widget builder. In the dashboard, sign in and connect Archify to try traffic sync and Verified Stars with fixture data. The scheduler checks every minute. Press Ctrl+C to stop. Reuse a unique `COMPOSE_PROJECT_NAME` to keep the same archive on the next run.
 
-For live **public** widgets locally, use `GITHUB_MODE=live ./scripts/start.sh`. Enter a public repository such as `cli/cli`. GitHub’s public rate limit applies to live charts. For embeds that README readers can reach and a production GitHub App, use the [Workers and Neon runbook](docs/ROADMAP.md). Replacing an existing embed takes one URL change for supported shapes. [OSS Insight migration guide](docs/MIGRATION.md)
+For live public widgets, run `GITHUB_MODE=live ./scripts/start.sh` and try `cli/cli`. See the [migration guide](docs/MIGRATION.md) for old embeds and the [deployment runbook](docs/DEPLOY.md) for a public instance.
 
 ## Alternatives
 
-- **RepoStars** specializes in comparing full star histories and offers more themes and image exports. Repo Insights offers shorter star windows alongside activity, contributor, response-time and download widgets. [RepoStars](https://github.com/TheOrcDev/repostars)
-- **OSS Insight** covered a broader catalog including organization, developer, and regional charts. Repo Insights replaces common repository embeds and adds an installed, revocable star estimate. [OSS Insight catalog](https://next.ossinsight.io/widgets)
+- [RepoStars](https://github.com/TheOrcDev/repostars) compares full star histories. Repo Insights shows shorter windows alongside activity, contributors, response times, and downloads.
+- [OSS Insight](https://next.ossinsight.io/widgets) offered organization, developer, and regional charts. Repo Insights covers common repository embeds.
+- [Repohistory](https://github.com/repohistory/repohistory) focuses on traffic history. Repo Insights also serves widgets without an installation.
 
-- **Repohistory** focuses on long-term GitHub traffic and includes its own analytics dashboard. Repo Insights adds widgets you can embed without an installation. [Repohistory](https://github.com/repohistory/repohistory)
+## Tests and results
 
-## Verification and measurements
+Use Node.js 22.19+, Python 3.12, JDK 17, Docker Compose, Android SDK platform 35, and build-tools 35.0.0.
 
 ```sh
 make test
 ```
 
-The suite runs unit and Postgres integration tests, Chromium journeys, OpenNext/Wrangler smoke tests, the historical archive pipeline, and Android checks. Install Node.js 22.19+, Python 3.12, JDK 17, Docker Compose, and Android SDK platform 35 with build-tools 35.0.0. CI uses the same command for each component via `TEST_PART`.
+CI runs the same command with `TEST_PART` set to each component. Local p95 was 9.6 ms for warm SVGs, 317 ms for a 50-repo dashboard, and 17 ms for a one-repo dashboard. [Workloads and results](docs/RESULTS.md)
 
-The local Docker build served 50 warm fixture SVG requests at **9.6 ms p95** on an Apple M5 Max. The historical dashboard workload took **317 ms p95** across 50 repositories and **17 ms p95** for one. [Workloads and local results](docs/RESULTS.md)
+## How it was built
 
-## How this was built
-
-Built with AI coding agents and checked through source review, automated tests, and local measurements. [Design](docs/DESIGN.md) · [Development and API](app/README.md) · [Roadmap](docs/ROADMAP.md)
+AI coding agents helped implement the app. Source review, automated tests, and local measurements checked the implementation. [Design](docs/DESIGN.md) · [Web development and API](app/README.md) · [Roadmap](docs/ROADMAP.md)
 
 [MIT License](LICENSE)

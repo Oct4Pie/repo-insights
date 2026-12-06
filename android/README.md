@@ -12,8 +12,8 @@ cd android
 ./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
 
-The APK is at `app/build/outputs/apk/debug/app-debug.apk`. Start the web demo, connect repositories, and choose **Create Android access token** in **Account settings**. For an Android emulator with the debug build, enter `http://10.0.2.2:3000` and the token. For a connected device, use `adb reverse tcp:3000 tcp:3000` and `http://127.0.0.1:3000`. Production builds require HTTPS. The Android token can read dashboards and register notifications, and expires after 30 days.
+The APK is at `app/build/outputs/apk/debug/app-debug.apk`. Start the web demo, connect repositories, and choose `Create Android access token` in `Account settings`. For an Android emulator with the debug build, replace the demo URL's loopback host with `10.0.2.2` and enter the token. For a connected device, forward the printed port with `adb reverse tcp:<port> tcp:<port>` and use the printed loopback URL. Production builds require HTTPS. The Android token can read dashboards and register notifications, and expires after 30 days.
 
-For real push, provide `FCM_PROJECT_ID`, `FCM_APP_ID`, `FCM_SENDER_ID`, and `FCM_API_KEY` at build time. Those identify the Firebase Android application. Configure the web worker separately with its server-side Firebase identity. See the [device and delivery check](../docs/ROADMAP.md#android-and-notifications).
+For real push, provide `FCM_PROJECT_ID`, `FCM_APP_ID`, `FCM_SENDER_ID`, and `FCM_API_KEY` at build time. Those identify the Firebase Android application. Configure the web worker separately with its server-side Firebase identity. See the [device and delivery check](../docs/DEPLOY.md#notifications).
 
 From the repository root, `TEST_PART=android make test` runs this part’s CI checks.

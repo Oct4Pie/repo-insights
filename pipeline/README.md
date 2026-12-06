@@ -1,10 +1,8 @@
 # Historical GH Archive ecosystem benchmarks
 
-The dashboard only shows cohort data before October 2025. Coverage dropped sharply after that cutoff. This pipeline remains available to reproduce historical comparisons.
+GH Archive cohorts stop before October 2025 because event coverage dropped. Dagster runs the Parquet, DuckDB, and dbt steps. Spark reproduces the normalized events independently.
 
-The pipeline downloads hourly public GH Archive files, lands the fields needed for analytics in Parquet, and builds tested dbt staging and monthly cohort marts. Dagster orders the local asset builds. Spark provides a historical Parquet backfill with deterministic deduplication. The web app imports cohort and archive-coverage data atomically into Postgres.
-
-## Run on three real GH Archive hours
+## Run on three GH Archive hours
 
 Prerequisites are Python 3.12 and Java 17. Set `JAVA_HOME` to your Java 17 installation.
 
@@ -23,7 +21,7 @@ python -m pytest -q
 (cd dbt && dbt docs generate --profiles-dir . --target local)
 ```
 
-The Dagster job calls the same `land`, `duckdb`, `dbt` and `export` steps you can run independently through `archive.py`. Its local asset output is `data/benchmarks.json`. Keep archive files and derived data in the gitignored `data/` directory. The download command can fetch a different UTC interval.
+Run `land`, `duckdb`, `dbt`, or `export` through `archive.py` to rerun a step. The job writes `data/benchmarks.json` under the ignored `data/` directory.
 
 To import into a separately provisioned historical database, set its connection environment and run from the repository root:
 
@@ -33,6 +31,6 @@ npm run migrate
 npm run benchmarks:import
 ```
 
-In the dashboard select a repository and include October 2024 in the date filter. The comparison uses the same sampled archive hours for the selected repo and its cohort. It prefers a known creation age and falls back to the unknown-age cohort if necessary. Cohorts include active repos observed in the input, with popularity based on prior observed star events. A short sample will often yield a median of zero. GitHub's backfill returns current stargazers, so historical unstars predating installation are missing from the app's counts.
+Select a repo and include October 2024 in the dashboard filter. Compare the same sampled hours, using known age when available and popularity from prior observed stars. Only active repos in the input count toward cohorts. Short samples often yield a zero median. GitHub backfills current stargazers, so unstars before installation are missing.
 
 From the repository root, `TEST_PART=pipeline make test` runs this part’s CI checks.
