@@ -32,7 +32,11 @@ export async function recordDelivery(id: string, kind: string, raw: unknown) {
       await client.query('UPDATE repositories SET available=false,public_id=null WHERE installation_id=$1 AND github_id=ANY($2::bigint[])',
         [installation, data.repositories_removed.map((repo) => repo.id)]);
     }
-    if (kind === 'repository' && data.repository?.full_name && ['renamed', 'transferred'].includes(data.action ?? '')) {
+    if (kind === 'repository' && data.repository && ['deleted', 'transferred'].includes(data.action ?? '')) {
+      await client.query('UPDATE repositories SET available=false,public_id=null WHERE installation_id=$1 AND github_id=$2',
+        [installation, data.repository.id]);
+    }
+    if (kind === 'repository' && data.repository?.full_name && data.action === 'renamed') {
       await client.query(`UPDATE repositories SET full_name=$3,issues_page=null,
         star_page=CASE WHEN star_page IS NULL THEN NULL ELSE 'initial' END
         WHERE installation_id=$1 AND github_id=$2`,

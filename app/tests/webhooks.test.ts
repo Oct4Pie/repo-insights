@@ -105,6 +105,16 @@ it('revokes only removed connections, scopes activity to the installation, and r
   expect((await pool.query('SELECT star_page FROM repositories WHERE id=$1', [repo])).rows).toEqual([{star_page: 'initial'}]);
 });
 
+it.each(['deleted', 'transferred'])('revokes sharing when a repository is %s', async (action) => {
+  const publicId = randomUUID();
+  await pool.query('UPDATE repositories SET public_id=$2 WHERE id=$1', [repo, publicId]);
+  await recordDelivery(deliveryId(), 'repository', {
+    ...payload, action, repository: {...payload.repository, full_name: 'fixture/new-owner'},
+  });
+  expect(await dashboard({accountId: owner, repoId: repo}, range())).toBeNull();
+  expect(await badgeViews(publicId)).toBeNull();
+});
+
 it('holds later activity behind an uncommitted event so SSE cursors cannot skip it', async () => {
   const blocker = await pool.connect();
   let first: ReturnType<typeof recordDelivery> | undefined;
