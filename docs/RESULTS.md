@@ -16,14 +16,16 @@ The timings include Docker networking, Postgres snapshot reads, and SVG renderin
 
 | Suite | Passing cases |
 | --- | ---: |
-| Vitest unit and Postgres integration | 51 |
+| Vitest unit and Postgres integration | 52 |
 | Chromium journeys | 5 |
 | Python archive tests | 5 |
 | Android JVM | 4 |
 
 The OpenNext build and local Wrangler smoke test also passed. A triggered Cron event dispatched the archive, verification, and alert jobs. The archive recorded 28 traffic rows. The seeded verification run scored 36 profiles and returned 72% estimated organic share. After revocation the report and badge both returned 404. The Worker also served a stale SVG and refreshed it after the response. The fixture number measures application behavior on synthetic data. It has no statistical interpretation for real repositories.
 
-The fresh Docker checkout opened the widget builder and completed the fixture sign-in, installation, and scheduled report flow. The [README screenshot](media/widgets.png) came from that running app.
+The fresh Docker checkout opened the widget builder and completed the fixture sign-in, installation, and scheduled report flow. The [fixture screenshot](media/widgets.png) came from that running app. The README shows the [live activity chart](media/live-widgets.png).
+
+A separate fresh Docker checkout rendered all five 28-day dark cards for `cli/cli` using 16 unauthenticated GitHub REST requests. The activity chart showed 196 commits, 120 pull requests, and 114 issues. The star chart showed 676 stars from GitHub’s aggregate history for the displayed dates.
 
 ## GH Archive coverage check
 

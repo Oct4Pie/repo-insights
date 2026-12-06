@@ -4,7 +4,7 @@ Repo Insights gives open-source maintainers live GitHub charts to embed in READM
 
 OSS Insight froze its README widgets on December 4, 2026. Projects like hiddify-app received notices to migrate their embeds. GitHub now offers aggregate star history while restricting lists of individual stargazers, which gives public charts and installed verification different data sources. [OSS Insight shutdown](https://ossinsight.io/blog/ossinsight-is-shutting-down) · [Maintainer notice](https://github.com/hiddify/hiddify-app/issues/2668) · [GitHub aggregate star history](https://docs.github.com/en/rest/activity/starring#get-repository-star-history)
 
-![Repo Insights README widget builder running in Chromium](docs/media/widgets.png)
+![Repo Insights widget builder showing live GitHub CLI activity in Chromium](docs/media/live-widgets.png)
 
 ## Quick start
 

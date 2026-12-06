@@ -33,7 +33,7 @@ The upstream projection cache is fresh for five hours. After that it sends `If-N
 | --- | ---: | --- |
 | Activity | 7 | Up to three pages each of default-branch commits and new issues/PRs. Repositories with issues disabled fall back to the pull request endpoint. |
 | Top contributors | 3 | Linked authors in the same commit pages. |
-| First response | 12 | Three pages to find recent openings, then up to nine comment and review requests for the newest three of each kind. Replies use maintainer associations and exclude the opener. The median uses conversations with a measured reply. |
+| First response | 12 | Three pages to find recent openings, then up to nine comment and review requests for up to three openings of each kind spread across the scan. Replies use maintainer associations and exclude the opener. The median uses conversations with a measured reply. |
 | Stars | 1 | Sixteen weekly buckets cover the 28- and 90-day displays. |
 | Release downloads | 1 | Latest eight GitHub releases, lifetime asset downloads grouped by release. |
 

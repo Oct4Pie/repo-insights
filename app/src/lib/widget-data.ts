@@ -76,8 +76,10 @@ export async function collectWidget(repo: string, widget: Widget, days: WindowDa
     const { items, partial, issuesDisabled } = await listIssues();
     const rows: [string, string][] = [];
     for (const pull of [false, true]) {
-      // The newest three openings of each kind keep the endpoint affordable for arbitrary repos.
-      const sample = items.filter((item) => Boolean(item.pull_request) === pull).slice(0, 3);
+      // Use the midpoint of each segment so a busy repo's last few hours cannot dominate the median.
+      const candidates = items.filter((item) => Boolean(item.pull_request) === pull);
+      const size = Math.min(3, candidates.length);
+      const sample = Array.from({length: size}, (_, index) => candidates[Math.floor((index + .5) * candidates.length / size)]);
       const hours: number[] = [];
       for (const item of sample) {
         const comments = await read(`/issues/${item.number}/comments?per_page=100`, z.array(reply));
@@ -96,7 +98,7 @@ export async function collectWidget(repo: string, widget: Widget, days: WindowDa
       rows.push([pull ? 'Pull requests' : 'Issues', value === null ? (!pull && issuesDisabled ? 'Issues disabled' : `— (${sample.length} sampled)`)
         : `${value.toFixed(1)}h · ${hours.length}/${sample.length} responded`]);
     }
-    return { subtitle: window, notes: 'Newest 3 openings per kind · maintainer replies only' + (partial ? ' · scan capped' : ''), rows };
+    return { subtitle: window, notes: 'Up to 3 openings per kind spread across the scan · maintainer replies only' + (partial ? ' · scan capped' : ''), rows };
   }
 
   // Align the source query to a week so both widget windows can reuse validators.

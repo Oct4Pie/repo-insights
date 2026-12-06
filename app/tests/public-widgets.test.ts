@@ -69,3 +69,25 @@ it('escapes arbitrary XML in repository and release labels and rejects invalid s
   expect(median([5, 1, 2, 4])).toBe(3);
   expect(median([])).toBeNull();
 });
+
+it('samples across the window and computes a median from eligible maintainer replies', async () => {
+  vi.stubEnv('GITHUB_MODE', 'live');
+  const now = Date.now();
+  const issues = Array.from({length: 9}, (_, index) => ({
+    number: index + 1, created_at: new Date(now - (index + 1) * 86_400_000).toISOString(), user: {id: 1},
+  }));
+  const visited: number[] = [];
+  vi.stubGlobal('fetch', async (url: URL) => {
+    if (url.pathname === '/repos/test/replies/issues') return Response.json(issues);
+    const number = Number(url.pathname.split('/').at(-2));
+    visited.push(number);
+    const opened = Date.parse(issues[number - 1].created_at);
+    return Response.json([
+      {user: {id: 1}, author_association: 'OWNER', created_at: new Date(opened + 1000).toISOString()},
+      {user: {id: 2}, author_association: 'MEMBER', created_at: new Date(opened + number * 3_600_000).toISOString()},
+    ]);
+  });
+  const card = await collectWidget('test/replies', 'response', 28, now);
+  expect(visited).toEqual([2, 5, 8]);
+  expect(card.rows).toEqual([['Issues', '5.0h · 3/3 responded'], ['Pull requests', '— (0 sampled)']]);
+});

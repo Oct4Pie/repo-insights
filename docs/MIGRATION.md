@@ -12,7 +12,7 @@ For supported repository widgets, change the host while keeping `/widgets/offici
 | `analyze-repo-recent-commits`, `analyze-repo-recent-issues`, `analyze-repo-recent-pull-requests` | `activity.svg` | The matching series appears alongside the other two activity counts. |
 | `analyze-repo-pushes-and-commits-per-month` | `activity.svg` | Daily commits replace monthly pushes. |
 | `compose-recent-active-contributors`, `compose-recent-top-contributors`, `compose-contributors`, `analyze-repo-recent-contributors`, `analyze-repo-recent-top-contributors` | `contributors.svg` | Ranks linked GitHub commit authors by default-branch commits within the window. |
-| `analyze-repo-issue-open-to-first-responded` | `response.svg` | Shows median first maintainer response for issues and PRs in a small recent sample. |
+| `analyze-repo-issue-open-to-first-responded` | `response.svg` | Shows median first maintainer response for issues and PRs in a small sample spread across the window. |
 | `analyze-repo-stars-history`, `analyze-repo-recent-stars` | `stars.svg` | 28 or 90 daily counts from GitHub's aggregate endpoint. |
 | Release downloads | `downloads.svg` | New card for total asset downloads per recent release. |
 
