@@ -103,3 +103,76 @@ test('account A cannot read or modify account B repository through any repo-faci
   expect(await (await userA.post('/api/graphql',{data:{query:`{dashboard(id:"${repo.id}"){names}}`}})).json()).toEqual({data:{dashboard:null}});
   expect((await (await userA.get('/api/dashboard')).json()).names).not.toContain('private/secret');
 });
+
+test('replays the complete SSE backlog in cursor order and excludes other tenants and repos', async ({page, baseURL}) => {
+  await page.goto('/api/auth/start');
+  const {rows: [selected, sibling]} = await pool.query<{id: string}>(`INSERT INTO repositories
+    (account_id,github_id,installation_id,full_name,created_on) VALUES
+    (1,301,300,'fixture/selected',current_date),(1,302,300,'fixture/sibling',current_date)
+    RETURNING id`);
+  await pool.query("INSERT INTO accounts VALUES (222222,'owner-b',null) ON CONFLICT DO NOTHING");
+  const {rows: [other]} = await pool.query<{id: string}>(`INSERT INTO repositories
+    (account_id,github_id,installation_id,full_name,created_on)
+    VALUES (222222,303,300,'fixture/other',current_date) RETURNING id`);
+  const event = async (repoId: string, action: string) => (await pool.query<{id: string}>(`
+    INSERT INTO activity(repo_id,kind,action,occurred_at) VALUES ($1,'fork',$2,now()) RETURNING id`,
+  [repoId, action])).rows[0].id;
+
+  const cursor = await event(selected.id, 'already seen');
+  const expected: string[] = [];
+  for (let index = 0; index < 27; index++) {
+    if (index === 10) {
+      await event(sibling.id, 'sibling');
+      await event(other.id, 'other tenant');
+    }
+    expected.push(await event(selected.id, `event ${index}`));
+  }
+
+  const cookies = (await page.context().cookies()).map(({name, value}) => `${name}=${value}`).join('; ');
+  const response = await fetch(`${baseURL}/api/events?repo=${selected.id}`, {
+    headers: {cookie: cookies, 'last-event-id': cursor}, signal: AbortSignal.timeout(10_000),
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('content-type')).toContain('text/event-stream');
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  const seen: string[] = [];
+  let pending = '';
+  try {
+    while (!seen.includes(expected.at(-1)!)) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      pending += chunk.value;
+      const frames = pending.split('\n\n');
+      pending = frames.pop()!;
+      for (const frame of frames) {
+        const id = frame.match(/^id: (\d+)\n/)?.[1];
+        if (id) seen.push(id);
+      }
+    }
+    expect(seen).toEqual(expected);
+  } finally {
+    await reader.cancel();
+  }
+});
+
+test('rejects malformed filters, cross-origin writes and expired or wrong-kind sessions', async ({page, request, baseURL}) => {
+  await page.goto('/api/auth/start');
+  const {rows: [repo]} = await pool.query<{id: string}>(`INSERT INTO repositories
+    (account_id,github_id,installation_id,full_name,created_on)
+    VALUES (1,304,300,'fixture/settings',current_date) RETURNING id`);
+  const url = `/api/repos/${repo.id}`;
+  const share = {action: 'share', enabled: true};
+  expect((await page.request.get('/api/dashboard?repo=not-a-uuid')).status()).toBe(400);
+  expect((await page.request.get('/api/dashboard?start=2024-02-30')).status()).toBe(400);
+  expect((await page.request.patch(url, {data: share})).status()).toBe(403);
+  expect((await page.request.patch(url, {headers: {origin: 'https://elsewhere.test'}, data: share})).status()).toBe(403);
+  expect((await page.request.patch(url, {headers: {origin: baseURL!}, data: {action: 'share', enabled: 'true'}})).status()).toBe(400);
+  expect((await pool.query('SELECT public_id FROM repositories WHERE id=$1', [repo.id])).rows).toEqual([{public_id: null}]);
+
+  const browser = (await page.context().cookies()).find(({name}) => name === 'insights_session')!.value;
+  expect((await request.get('/api/dashboard', {headers: {authorization: `Bearer ${browser}`}})).status()).toBe(401);
+  const token = randomUUID().replaceAll('-', '');
+  await pool.query(`INSERT INTO sessions(token_hash,account_id,expires_at,kind)
+    VALUES ($1,1,now()-interval '1 second','mobile')`, [hash(token)]);
+  expect((await request.get('/api/dashboard', {headers: {authorization: `Bearer ${token}`}})).status()).toBe(401);
+});
