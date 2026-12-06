@@ -9,7 +9,9 @@ export function range(params = new URLSearchParams()) {
   const start = day.parse(params.get('start') ?? new Date(Date.parse(end) - 29 * DAY).toISOString().slice(0, 10));
   const length = (Date.parse(end) - Date.parse(start)) / DAY + 1;
   if (length < 1 || length > 731) throw new RangeError('Choose a date range of 1 to 731 days');
-  const previous = new Date(Date.parse(start) - length * DAY).toISOString().slice(0, 10);
+  const previousStart = new Date(Date.parse(start) - length * DAY);
+  if (previousStart.getUTCFullYear() < 1) throw new RangeError('The previous period must start in year 0001 or later');
+  const previous = previousStart.toISOString().slice(0, 10);
   return { start, end, previous };
 }
 type Period = ReturnType<typeof range>;

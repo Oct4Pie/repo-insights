@@ -28,6 +28,7 @@ it('always computes a contiguous equal-length prior period across leap days and 
 });
 
 it.each([
+  ['0001-01-01', '0001-01-01'],
   ['2023-02-29', '2023-03-01'],
   ['2024-03-02', '2024-03-01'],
   ['2024-01-01', '2026-01-02'],
