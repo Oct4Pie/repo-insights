@@ -10,8 +10,8 @@ const globalDb = globalThis as typeof globalThis & { repoInsightsPools?: Pools }
 const scheduled = new AsyncLocalStorage<Pools>();
 const requestPools = new WeakMap<object, Pools>();
 
-function createPool(connectionString: string | undefined, max: number, worker = false) {
-  const options = worker ? { idleTimeoutMillis: 500 } : { statement_timeout: 15_000 };
+function createPool(connectionString: string | undefined, max: number, worker = false, maxUses?: number) {
+  const options = worker ? { idleTimeoutMillis: 500, maxUses } : { statement_timeout: 15_000 };
   const pool = new Pool({ connectionString, max, connectionTimeoutMillis: 10_000, ...options });
   pool.on('error', () => console.error('An idle Postgres client disconnected'));
   return pool;
@@ -27,8 +27,9 @@ function createNodePools() {
 const nodePools = globalDb.repoInsightsPools ?? createNodePools();
 if (process.env.NODE_ENV !== 'production') globalDb.repoInsightsPools = nodePools;
 
-function workerPools(env: DatabaseBindings): Pools {
-  const request = createPool(env.HYPERDRIVE.connectionString, 4, true);
+function workerPools(env: DatabaseBindings, requestScoped = false): Pools {
+  // Worker HTTP sockets belong to the originating request. Release each at the end of its query or transaction.
+  const request = createPool(env.HYPERDRIVE.connectionString, 4, true, requestScoped ? 1 : undefined);
   // Session advisory locks need a dedicated backend, even when Hyperdrive serves normal queries.
   const direct = env.DATABASE_URL_UNPOOLED ? createPool(env.DATABASE_URL_UNPOOLED, 2, true) : request;
   return { request, direct };
@@ -44,7 +45,7 @@ function activePools() {
   if (!env.HYPERDRIVE) throw new Error('Missing HYPERDRIVE binding');
   let pools = requestPools.get(context.ctx);
   if (!pools) {
-    pools = workerPools(env);
+    pools = workerPools(env, true);
     requestPools.set(context.ctx, pools);
   }
   return pools;
@@ -76,6 +77,7 @@ export function endPools() {
 }
 
 export async function withWorkerDatabase<T>(env: DatabaseBindings, callback: () => Promise<T>) {
+  if (!env.DATABASE_URL_UNPOOLED) throw new Error('Scheduled jobs require DATABASE_URL_UNPOOLED');
   const pools = workerPools(env);
   try { return await scheduled.run(pools, callback); }
   finally { await close(pools); }

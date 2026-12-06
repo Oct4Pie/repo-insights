@@ -16,7 +16,7 @@ const child = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 
   '--local', '--test-scheduled', '--port', String(port), '--ip', '127.0.0.1',
   '--var', 'GITHUB_MODE:fixture', '--var', 'APP_ORIGIN:' + origin,
   '--var', 'DATABASE_URL_UNPOOLED:' + process.env.DATABASE_URL_UNPOOLED], {
-  detached: true, stdio: 'inherit', env: {...process.env, WRANGLER_SEND_METRICS: 'false',
+  detached: true, stdio: 'inherit', env: {...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_LOG_PATH: '.wrangler/logs',
     CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: process.env.DATABASE_URL},
 });
 const closed = once(child, 'exit');
@@ -36,6 +36,7 @@ try {
   await verifySoon(async () => assert.equal((await request('/widgets')).status, 200));
   for (const kind of ['activity', 'contributors', 'response', 'stars', 'downloads']) {
     const response = await request(`/widgets/demo/archify/${kind}.svg?days=90&theme=dark`);
+    assert.match(response.headers.get('cache-control') ?? '', /stale-while-revalidate/);
     assert.equal(response.status, 200, await response.clone().text());
     assert.match(response.headers.get('content-type'), /^image\/svg\+xml/);
     assert.match(await response.text(), /#101725/);
