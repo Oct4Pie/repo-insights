@@ -1,6 +1,7 @@
 package dev.repoinsights
 
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import java.io.IOException
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -80,8 +81,12 @@ class DashboardRepository(
                 }
                 if (!response.isSuccessful) throw IOException("Dashboard request failed (${response.code}).")
                 val raw = response.body?.string() ?: throw IOException("Missing dashboard response.")
-                gson.fromJson(raw, DashboardResponse::class.java)?.toStats()
-                    ?: throw IOException("Invalid dashboard response.")
+                val parsed = try {
+                    gson.fromJson(raw, DashboardResponse::class.java)
+                } catch (error: JsonParseException) {
+                    throw IOException("Invalid dashboard response.", error)
+                }
+                parsed?.toStats() ?: throw IOException("Invalid dashboard response.")
             }
             val snapshot = Snapshot(stats, now(), repoId)
             cache.write(SavedState(credentials, snapshot))

@@ -18,16 +18,34 @@ class DashboardRepositoryTest {
         override fun clear() { state = null }
     }
 
+    private fun dashboardResponse() = MockResponse().setBody("""
+        {"names":["owner/repo"],"start":"2025-01-01","end":"2025-01-02",
+        "current":{"views":42,"clones":12,"stars":3},
+        "previous":{"views":10,"clones":1,"stars":1},"daily":[]}
+    """.trimIndent())
+
+    @Test fun keepsLastGoodSnapshotWhenTheServerReturnsMalformedJson() {
+        MockWebServer().use { server ->
+            val cache = MemoryCache()
+            val identity = Credentials(server.url("/").toString(), "a".repeat(43))
+            val repo = DashboardRepository(cache, allowLocalHttp = true)
+            server.enqueue(dashboardResponse())
+            val good = repo.refresh(identity).snapshot
+
+            server.enqueue(MockResponse().setBody("""{"names":["owner/repo"],"daily":{}}"""))
+            val result = repo.refresh(identity)
+            assertTrue(result.offline)
+            assertEquals(good, result.snapshot)
+            assertEquals(good, cache.read()?.snapshot)
+        }
+    }
+
     @Test fun usesSavedSnapshotWhenServerFailsButClearsOnUnauthorized() {
         MockWebServer().use { server ->
             val cache = MemoryCache()
             val repo = DashboardRepository(cache, allowLocalHttp = true, now = { 12 })
             val identity = Credentials(server.url("/").toString(), "a".repeat(43))
-            server.enqueue(MockResponse().setBody("""
-                {"names":["owner/repo"],"start":"2025-01-01","end":"2025-01-02",
-                "current":{"views":42,"clones":12,"stars":3},
-                "previous":{"views":10,"clones":1,"stars":1},"daily":[]}
-            """.trimIndent()))
+            server.enqueue(dashboardResponse())
             assertFalse(repo.refresh(identity).offline)
             assertEquals("Bearer ${identity.token}", server.takeRequest().getHeader("Authorization"))
             server.enqueue(MockResponse().setResponseCode(503))
