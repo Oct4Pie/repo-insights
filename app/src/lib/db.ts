@@ -1,0 +1,26 @@
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool, type PoolClient } from 'pg';
+
+const globalDb = globalThis as typeof globalThis & { repoInsightsPool?: Pool };
+export const pool = globalDb.repoInsightsPool ?? new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: Number(process.env.DB_POOL_SIZE ?? 10),
+  statement_timeout: 15_000,
+});
+if (process.env.NODE_ENV !== 'production') globalDb.repoInsightsPool = pool;
+export const db = drizzle(pool);
+
+export async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
