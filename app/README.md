@@ -19,7 +19,7 @@ Run `npm run worker` with the same environment in a second terminal. Use `npm ru
 
 ## Verify
 
-Use a dedicated Postgres database because tests create and delete fixture accounts.
+Run `make test` from the repository root for the full suite and an automatically managed database. For web-only work, use a dedicated Postgres database because tests create and delete fixture accounts. Without `DATABASE_URL`, local app commands use the demo database at `127.0.0.1:55432/insights`.
 
 ```sh
 docker compose exec -T postgres createdb -U postgres insights_test

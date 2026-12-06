@@ -16,6 +16,10 @@ Open [http://localhost:3000](http://localhost:3000). Choose **Sign in with GitHu
 
 Account deletion clears the demo account, its sessions, and all its archived metrics. Stop the containers with `docker compose down`. Docker keeps the Postgres data volume for the next run.
 
+## Run the tests
+
+Run `make test` from the repository root. It starts a disposable Postgres container and runs the web, browser, pipeline, and Android suites. See the [test prerequisites and coverage](docs/REVIEW_GUIDE.md#tests).
+
 ## Review
 
 - [Architecture and design decisions](docs/DESIGN.md)
