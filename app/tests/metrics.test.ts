@@ -92,3 +92,13 @@ it('counts only sampled archive hours, uses prior sampled stars for popularity, 
     await pool.query('DELETE FROM benchmarks WHERE month=ANY($1::date[])', [months]);
   }
 });
+
+it('sums daily traffic across repos beyond the range of a database integer', async () => {
+  const first = await seedRepo(owner, 625, 620, 'fixture/large-first');
+  const second = await seedRepo(owner, 626, 620, 'fixture/large-second');
+  await pool.query(`INSERT INTO traffic VALUES
+    ($1,'2026-01-01','views',2147483647,1),($2,'2026-01-01','views',1,1)`, [first, second]);
+  const combined = await dashboard({accountId: owner}, dates('2026-01-01', '2026-01-01'));
+  expect(combined?.daily[0].views).toBe(2147483648);
+  expect(combined?.current.views).toBe(2147483648);
+});

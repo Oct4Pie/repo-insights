@@ -41,8 +41,8 @@ export async function dashboard(scope: Scope, {start, end, previous}: Period) {
   }>(`WITH selected AS MATERIALIZED (
       SELECT id, full_name, created_on FROM repositories WHERE ${where} AND available AND ($2::uuid IS NULL OR id=$2)
     ), traffic_by_day AS (
-      SELECT t.day, sum(count) FILTER (WHERE kind='views')::int AS views,
-        sum(count) FILTER (WHERE kind='clones')::int AS clones
+      SELECT t.day, sum(count) FILTER (WHERE kind='views') AS views,
+        sum(count) FILTER (WHERE kind='clones') AS clones
       FROM selected s JOIN traffic t ON t.repo_id=s.id AND t.day BETWEEN $3 AND $4 GROUP BY t.day
     ), stars_by_day AS (
       SELECT (starred_at AT TIME ZONE 'UTC')::date AS day,count(*)::int AS stars

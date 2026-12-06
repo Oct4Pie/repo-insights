@@ -12,7 +12,7 @@ import okhttp3.MediaType.Companion.toMediaType
 
 data class Credentials(val server: String, val token: String)
 data class Totals(val views: Long, val clones: Long, val stars: Int)
-data class Day(val day: String, val views: Int?, val clones: Int?, val stars: Int)
+data class Day(val day: String, val views: Long?, val clones: Long?, val stars: Int)
 data class RepositoryOption(val id: String, val name: String)
 data class Stats(
     val names: List<String>,
