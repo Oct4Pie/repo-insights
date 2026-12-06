@@ -33,7 +33,7 @@ make test
 
 The suite runs unit and Postgres integration tests, Chromium journeys, OpenNext/Wrangler smoke tests, the historical archive pipeline, and Android checks. Install Node.js 22.19+, Python 3.12, JDK 17, Docker Compose, and Android SDK platform 35 with build-tools 35.0.0. CI uses the same command for each component via `TEST_PART`.
 
-With two years of synthetic data across 50 repositories, the existing archive dashboard query took **317 ms p95** across all repositories and **17 ms p95** for one on an Apple M5 Max. [Workloads and local results](docs/RESULTS.md)
+The local Docker build served 50 warm fixture SVG requests at **9.6 ms p95** on an Apple M5 Max. The historical dashboard workload took **317 ms p95** across 50 repositories and **17 ms p95** for one. [Workloads and local results](docs/RESULTS.md)
 
 ## How this was built
 

@@ -9,6 +9,7 @@ export type DatabaseBindings = { HYPERDRIVE: {connectionString: string}; DATABAS
 const globalDb = globalThis as typeof globalThis & { repoInsightsPools?: Pools };
 const scheduled = new AsyncLocalStorage<Pools>();
 const requestPools = new WeakMap<object, Pools>();
+const draining = new WeakSet<Pool>();
 
 function createPool(connectionString: string | undefined, max: number, worker = false, maxUses?: number) {
   const options = worker ? { idleTimeoutMillis: 500, maxUses } : { statement_timeout: 15_000 };
@@ -17,7 +18,7 @@ function createPool(connectionString: string | undefined, max: number, worker = 
   const released = new WeakSet<object>();
   if (maxUses === 1) pool.on('release', (_, client) => released.add(client));
   pool.on('error', (_, client) => {
-    if (!released.has(client)) console.error('An idle Postgres client disconnected');
+    if (!released.has(client) && !draining.has(pool)) console.error('An idle Postgres client disconnected');
   });
   return pool;
 }
@@ -74,7 +75,10 @@ export const directPool = scopedPool('direct');
 export const db = drizzle(pool);
 
 async function close(pools: Pools) {
-  await Promise.all([...new Set(Object.values(pools))].map((connection) => connection.end()));
+  await Promise.all([...new Set(Object.values(pools))].map((connection) => {
+    draining.add(connection);
+    return connection.end();
+  }));
 }
 
 export function endPools() {
