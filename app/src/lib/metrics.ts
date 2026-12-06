@@ -92,7 +92,8 @@ export async function dashboard(scope: Scope, {start, end, previous}: Period) {
     views: sum.views + (item.views ?? 0), clones: sum.clones + (item.clones ?? 0), stars: sum.stars + item.stars,
   }), { views: 0, clones: 0, stars: 0 });
   return {
-    ...result, names: result.names ?? [], daily: current, current: summarize(current), previous: summarize(prior),
+    ...result, rankings: 'accountId' in scope ? result.rankings : [],
+    downloads: 'accountId' in scope ? result.downloads : [], responses: 'accountId' in scope ? result.responses : [], names: result.names ?? [], daily: current, current: summarize(current), previous: summarize(prior),
     start, end, benchmark: 'accountId' in scope ? result.benchmark : null,
   };
 }
