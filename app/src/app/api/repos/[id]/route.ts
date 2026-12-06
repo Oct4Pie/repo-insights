@@ -1,3 +1,4 @@
+import { parseJson, readBody } from '../../../../lib/request-body';
 import { z } from 'zod';
 import { account, sameOrigin } from '../../../../lib/auth';
 import { pool } from '../../../../lib/db';
@@ -8,10 +9,12 @@ export async function PATCH(request: Request, context: {params: Promise<{id: str
   const user = await account();
   if (!user) return new Response(null, { status: 401 });
   const id = uuid.safeParse((await context.params).id);
+  const raw = await readBody(request, 1024);
+  if (!raw.bytes) return new Response(null, { status: raw.status });
   const body = z.discriminatedUnion('action', [
     z.object({action: z.literal('share'), enabled: z.boolean()}),
     z.object({action: z.literal('sync')}),
-  ]).safeParse(await request.json().catch(() => null));
+  ]).safeParse(parseJson(raw.bytes));
   if (!id.success || !body.success) return new Response(null, { status: 400 });
   const operation = body.data;
   const result = operation.action === 'share'
