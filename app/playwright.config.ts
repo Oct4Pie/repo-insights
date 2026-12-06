@@ -4,6 +4,8 @@ const baseURL = process.env.E2E_ORIGIN ?? 'http://127.0.0.1:3100';
 export default defineConfig({
   testDir: './tests/e2e',
   workers: 1,
+  timeout: 45_000,
+  expect: { timeout: 10_000 },
   use: { baseURL, trace: 'retain-on-failure', ...devices['Desktop Chrome'] },
   webServer: {
     command: `npm run dev -- --hostname ${new URL(baseURL).hostname} --port ${new URL(baseURL).port}`,

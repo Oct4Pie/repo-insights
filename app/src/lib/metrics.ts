@@ -114,3 +114,12 @@ export async function dashboard(scope: Scope, {start, end, previous}: Period) {
 export function csv(daily: Daily[]) {
   return ['day,views,clones,stars', ...daily.map((item) => [item.day, item.views, item.clones, item.stars].join(','))].join('\r\n') + '\r\n';
 }
+
+export async function badgeViews(publicId: string): Promise<number | null> {
+  const {rows:[row]} = await pool.query<{views: string}>(`
+    SELECT coalesce(sum(t.count),0) AS views FROM repositories r
+    LEFT JOIN traffic t ON t.repo_id=r.id AND t.kind='views' AND
+      t.day BETWEEN (now() AT TIME ZONE 'UTC')::date-29 AND (now() AT TIME ZONE 'UTC')::date
+    WHERE r.public_id=$1 AND r.available GROUP BY r.id`, [publicId]);
+  return row ? Number(row.views) : null;
+}

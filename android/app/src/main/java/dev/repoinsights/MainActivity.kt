@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -61,21 +63,22 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
             credentials = saved?.credentials
             result = saved?.snapshot?.let { DashboardResult(it, true) }
             busy = false
-            saved?.credentials?.let(::refresh)
+            saved?.credentials?.let { refresh(it, saved.snapshot?.repoId) }
         }
     }
 
-    fun refresh(connection: Credentials) {
+    fun refresh(connection: Credentials, repoId: String? = null) {
         if (busy) return
         viewModelScope.launch {
             busy = true
             error = null
             try {
-                result = withContext(Dispatchers.IO) { app.repository.refresh(connection) }
+                result = withContext(Dispatchers.IO) { app.repository.refresh(connection, repoId) }
                 credentials = connection
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 if (failure is SignInRequired) { credentials = null; result = null }
+                if (failure is RepositoryUnavailable) result = null
                 error = failure.message ?: "Dashboard unavailable."
             } finally {
                 busy = false
@@ -121,6 +124,7 @@ class MainActivity : ComponentActivity() {
 private fun DashboardScreen(model: DashboardViewModel, pushAvailable: Boolean, registerPush: () -> Unit) {
     var origin by rememberSaveable { mutableStateOf(if (BuildConfig.DEBUG) "http://10.0.2.2:3000" else "") }
     var token by androidx.compose.runtime.remember { mutableStateOf("") }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
     val credentials = model.credentials
     val result = model.result
     Scaffold { innerPadding ->
@@ -145,7 +149,7 @@ private fun DashboardScreen(model: DashboardViewModel, pushAvailable: Boolean, r
             } else {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button({ model.refresh(credentials) }, enabled = !model.busy) { Text("Refresh") }
+                        Button({ model.refresh(credentials, result?.snapshot?.repoId) }, enabled = !model.busy) { Text("Refresh") }
                         if (pushAvailable) TextButton(registerPush) { Text("Enable spike alerts") }
                     }
                 }
@@ -153,6 +157,24 @@ private fun DashboardScreen(model: DashboardViewModel, pushAvailable: Boolean, r
             if (result != null) {
                 val snapshot = result.snapshot
                 val data = snapshot.stats
+                if (credentials != null && data.repositories.isNotEmpty()) {
+                    item {
+                        androidx.compose.foundation.layout.Box {
+                            TextButton({ menuOpen = true }, enabled = !model.busy) {
+                                Text(data.repositories.firstOrNull { it.id == snapshot.repoId }?.name ?: "All repositories")
+                            }
+                            DropdownMenu(menuOpen, { menuOpen = false }) {
+                                val options = listOf(RepositoryOption("", "All repositories")) + data.repositories
+                                for (option in options) {
+                                    DropdownMenuItem(text = { Text(option.name) }, onClick = {
+                                        menuOpen = false
+                                        model.refresh(credentials, option.id.ifEmpty { null })
+                                    })
+                                }
+                            }
+                        }
+                    }
+                }
                 item {
                     Text(if (result.offline) "Offline snapshot · ${DateFormat.getDateTimeInstance().format(Date(snapshot.savedAt))}"
                         else "${data.start} to ${data.end}")

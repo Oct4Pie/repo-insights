@@ -56,9 +56,6 @@ async function syncStars(repo: SyncRepo, path: string, token: string) {
       z.array(star), token, { headers: { accept: 'application/vnd.github.star+json' } },
     );
     await transaction(async (client) => {
-      await client.query(`INSERT INTO stars(repo_id,actor_id,starred_at,changed_at)
-        SELECT $1,(item->'user'->>'id')::bigint,(item->>'starred_at')::timestamptz,(item->>'starred_at')::timestamptz
-        FROM jsonb_array_elements($2::jsonb) item ON CONFLICT DO NOTHING`, [repo.id, JSON.stringify(data)]);
       await client.query(`INSERT INTO star_acquisitions
         SELECT $1,(item->>'starred_at')::timestamptz,(item->'user'->>'id')::bigint
         FROM jsonb_array_elements($2::jsonb) item ON CONFLICT DO NOTHING`, [repo.id, JSON.stringify(data)]);

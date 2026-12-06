@@ -7,13 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
     "migrate": "tsx scripts/migrate.ts",
     "worker": "tsx scripts/worker.ts",
     "benchmark": "tsx scripts/benchmark.ts",
-    "benchmarks:import": "tsx scripts/import-benchmarks.ts"
+    "benchmarks:import": "tsx scripts/import-benchmarks.ts",
+    "lighthouse": "node scripts/lighthouse.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

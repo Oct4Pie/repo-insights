@@ -12,6 +12,7 @@ import okhttp3.MediaType.Companion.toMediaType
 data class Credentials(val server: String, val token: String)
 data class Totals(val views: Long, val clones: Long, val stars: Int)
 data class Day(val day: String, val views: Int?, val clones: Int?, val stars: Int)
+data class RepositoryOption(val id: String, val name: String)
 data class Stats(
     val names: List<String>,
     val start: String,
@@ -19,8 +20,23 @@ data class Stats(
     val current: Totals,
     val previous: Totals,
     val daily: List<Day>,
+    val repositories: List<RepositoryOption>,
 )
-data class Snapshot(val stats: Stats, val savedAt: Long)
+private data class DashboardResponse(
+    val names: List<String>?, val start: String?, val end: String?, val current: Totals?,
+    val previous: Totals?, val daily: List<Day>?, val repositories: List<RepositoryOption>?,
+) {
+    fun toStats() = Stats(
+        names ?: throw IOException("Missing repository names."),
+        start ?: throw IOException("Missing start date."),
+        end ?: throw IOException("Missing end date."),
+        current ?: throw IOException("Missing current metrics."),
+        previous ?: throw IOException("Missing previous metrics."),
+        daily ?: throw IOException("Missing daily metrics."),
+        repositories.orEmpty(),
+    )
+}
+data class Snapshot(val stats: Stats, val savedAt: Long, val repoId: String?)
 data class SavedState(val credentials: Credentials, val snapshot: Snapshot?)
 data class DashboardResult(val snapshot: Snapshot, val offline: Boolean)
 
@@ -29,6 +45,8 @@ interface DashboardCache {
     fun write(state: SavedState)
     fun clear()
 }
+
+class RepositoryUnavailable : IOException("This repository is unavailable. Refresh to return to the overview.")
 
 class SignInRequired : IOException("Your access token expired. Create a new one in the dashboard.")
 
@@ -40,11 +58,14 @@ class DashboardRepository(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     @Synchronized
-    fun refresh(credentials: Credentials): DashboardResult {
+    fun refresh(credentials: Credentials, repoId: String? = null): DashboardResult {
         val base = baseUrl(credentials)
-        val cached = cache.read()?.takeIf { it.credentials == credentials }?.snapshot
+        val cached = cache.read()?.takeIf { it.credentials == credentials }?.snapshot?.takeIf { it.repoId == repoId }
+        val dashboardUrl = base.newBuilder().addPathSegments("api/dashboard").apply {
+            repoId?.let { addQueryParameter("repo", it) }
+        }.build()
         val request = Request.Builder()
-            .url(base.newBuilder().addPathSegments("api/dashboard").build())
+            .url(dashboardUrl)
             .header("Authorization", "Bearer ${credentials.token}")
             .build()
         try {
@@ -53,17 +74,20 @@ class DashboardRepository(
                     cache.clear()
                     throw SignInRequired()
                 }
+                if (repoId != null && response.code == 404) {
+                    cache.write(SavedState(credentials, null))
+                    throw RepositoryUnavailable()
+                }
                 if (!response.isSuccessful) throw IOException("Dashboard request failed (${response.code}).")
                 val raw = response.body?.string() ?: throw IOException("Missing dashboard response.")
-                gson.fromJson(raw, Stats::class.java)
-                    ?.takeIf { it.daily != null && it.names != null && it.current != null && it.previous != null }
+                gson.fromJson(raw, DashboardResponse::class.java)?.toStats()
                     ?: throw IOException("Invalid dashboard response.")
             }
-            val snapshot = Snapshot(stats, now())
+            val snapshot = Snapshot(stats, now(), repoId)
             cache.write(SavedState(credentials, snapshot))
             return DashboardResult(snapshot, false)
         } catch (error: IOException) {
-            if (error is SignInRequired || cached == null) throw error
+            if (error is SignInRequired || error is RepositoryUnavailable || cached == null) throw error
             return DashboardResult(cached, true)
         }
     }

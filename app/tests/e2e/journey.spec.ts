@@ -31,6 +31,16 @@ test('mock GitHub install, first sync, accessible dashboard, opt-in share, delet
   await expect(page.getByRole('heading',{name:'demo/Archify'})).toBeVisible();
   const inaccessible = await new AxeBuilder({page}).analyze();
   expect(inaccessible.violations).toEqual([]);
+  const csv = await page.request.get(`/api/dashboard?repo=${id}&format=csv`);
+  expect(csv.headers()['content-type']).toContain('text/csv');
+  expect(await csv.text()).toMatch(/^day,views,clones,stars\r\n/);
+  const mobile = await page.request.post('/api/mobile-session',{headers:{origin:new URL(page.url()).origin}});
+  const {token} = await mobile.json();
+  const mobileHeaders = {authorization:`Bearer ${token}`};
+  const mobileDashboard = await request.get(`/api/dashboard?repo=${id}`,{headers:mobileHeaders});
+  expect(await mobileDashboard.json()).toMatchObject({names:['demo/Archify']});
+  expect((await request.put('/api/device',{headers:mobileHeaders,data:{token:'fixture-device-token'}})).status()).toBe(204);
+  expect((await request.delete('/api/account',{headers:{...mobileHeaders,origin:new URL(page.url()).origin}})).status()).toBe(401);
 
   const webhook = JSON.stringify({repository:{id:101},installation:{id:100}});
   const delivery = randomUUID();
@@ -67,6 +77,7 @@ test('mock GitHub install, first sync, accessible dashboard, opt-in share, delet
   await expect(page.getByRole('link',{name:'Sign in with GitHub'})).toBeVisible();
   expect((await request.get(newPath)).status()).toBe(404);
   expect((await pool.query('SELECT 1 FROM repositories WHERE account_id=1')).rowCount).toBe(0);
+  expect((await request.get('/api/dashboard',{headers:mobileHeaders})).status()).toBe(401);
   await pool.query('DELETE FROM deliveries WHERE id=$1',[delivery]);
 });
 

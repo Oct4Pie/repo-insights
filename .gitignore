@@ -22,3 +22,6 @@ local.properties
 *.tsbuildinfo
 .user.yml
 .ruff_cache/
+
+next-env.d.ts
+.kotlin/
