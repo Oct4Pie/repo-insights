@@ -8,6 +8,7 @@ permissions:
 env:
   NEXT_TELEMETRY_DISABLED: '1'
   DBT_SEND_ANONYMOUS_USAGE_STATS: 'false'
+  DAGSTER_DISABLE_TELEMETRY: '1'
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -89,4 +90,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.55.1
       - run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
+      - run: tflint

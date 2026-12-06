@@ -1,8 +1,8 @@
 locals {
-  services = toset([
+  services = toset(concat([
     "run.googleapis.com", "sqladmin.googleapis.com", "bigquery.googleapis.com",
     "secretmanager.googleapis.com", "cloudscheduler.googleapis.com",
-  ])
+  ], var.edge_domain == null ? [] : ["compute.googleapis.com"]))
   app_env = {
     APP_ORIGIN              = var.app_origin
     GITHUB_APP_ID           = var.github_app_id

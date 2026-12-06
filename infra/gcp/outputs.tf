@@ -4,3 +4,7 @@ output "service_url" {
 output "sql_connection_name" {
   value = google_sql_database_instance.postgres.connection_name
 }
+
+output "edge_ip" {
+  value = try(google_compute_global_address.edge["public"].address, null)
+}

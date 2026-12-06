@@ -47,3 +47,9 @@ variable "secret_ids" {
     error_message = "Provide database and GitHub App secret references."
   }
 }
+
+variable "edge_domain" {
+  type        = string
+  default     = null
+  description = "Optional DNS name for the global HTTPS load balancer and badge CDN."
+}
