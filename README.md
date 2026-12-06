@@ -14,7 +14,7 @@ With Docker Compose and Node.js 22 or newer installed, run from your checkout:
 ./scripts/start.sh
 ```
 
-Open the printed `/widgets` URL. Pick a widget and copy the responsive light/dark embed. This local demo uses synthetic GitHub data. Try **Dashboard → Sign in with GitHub → Connect repositories** to explore the archive and enable Verified Stars for Archify. The local scheduler checks for work every minute. Press Ctrl+C to stop the demo. To persist the same archive across launches, set `COMPOSE_PROJECT_NAME` to the same unique name each time.
+Open the printed `/widgets` URL when the server is ready. Pick a widget and copy the responsive light/dark embed. This local demo uses synthetic GitHub data. Try **Dashboard → Sign in with GitHub → Connect repositories** to explore the archive and enable Verified Stars for Archify. The local scheduler checks for work every minute. Press Ctrl+C to stop the demo. To persist the same archive across launches, set `COMPOSE_PROJECT_NAME` to the same unique name each time.
 
 For live **public** widgets locally, use `GITHUB_MODE=live ./scripts/start.sh`. Enter a public repository such as `cli/cli`. GitHub’s public rate limit applies to live charts. For embeds that README readers can reach and a production GitHub App, use the [Workers and Neon runbook](docs/ROADMAP.md). Replacing an existing embed takes one URL change for supported shapes. [OSS Insight migration guide](docs/MIGRATION.md)
 

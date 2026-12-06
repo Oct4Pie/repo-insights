@@ -132,10 +132,10 @@ test_android() (
     echo "Install Android SDK platform 35 and build-tools 35.0.0 in $ANDROID_HOME." >&2
     exit 1
   fi
-  export GRADLE_USER_HOME="$root/.local/gradle-home"
+  export GRADLE_USER_HOME="$root/.local/gradle-home" ANDROID_USER_HOME="$root/.local/android-state"
   export FCM_PROJECT_ID= FCM_APP_ID= FCM_SENDER_ID= FCM_API_KEY=
   cd android
-  ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug
+  ./gradlew --no-daemon -Pkotlin.compiler.execution.strategy=in-process assembleDebug testDebugUnitTest lintDebug
 )
 
 case "${TEST_PART:-all}" in
