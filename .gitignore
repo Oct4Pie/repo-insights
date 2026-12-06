@@ -25,3 +25,16 @@ local.properties
 
 next-env.d.ts
 .kotlin/
+
+# Deployment state and local release inputs
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+
+# Downloaded model artifacts
+*.gguf
+*.safetensors
+*.onnx
+*.pt
+*.pth

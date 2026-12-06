@@ -66,7 +66,7 @@ A Vercel web deployment can use the same `app` root against Neon if desired. Kee
 
 ## GitHub App and real users
 
-Register a GitHub App after approval. Set callback URL to `https://$DOMAIN/api/auth/callback`, setup URL to `https://$DOMAIN/api/install/callback`, and webhook URL to `https://$DOMAIN/api/webhooks`. Leave the install-time user authorization prompt off so the setup callback runs first. Configure Administration, Contents, Issues and Pull Requests as read-only and keep mandatory Metadata read. Subscribe to star, fork, release, issues, pull request, issue comment, pull request review and repository events. GitHub sends installation lifecycle events for the app. Store the credentials in the deployment's secret manager. [GitHub App registration](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+Register a GitHub App after approval. The local sign-in path uses a fixture account and synthetic GitHub responses. Rehearse the OAuth callback and setup callback in a browser with a real installation. Set callback URL to `https://$DOMAIN/api/auth/callback`, setup URL to `https://$DOMAIN/api/install/callback`, and webhook URL to `https://$DOMAIN/api/webhooks`. Leave the install-time user authorization prompt off so the setup callback runs first. Configure Administration, Contents, Issues and Pull Requests as read-only and keep mandatory Metadata read. Subscribe to star, fork, release, issues, pull request, issue comment, pull request review and repository events. GitHub sends installation lifecycle events for the app. Store the credentials in the deployment's secret manager. [GitHub App registration](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
 
 Sign in, connect the real Archify and ToolBridge repos, then run the sync job and compare its latest 14 UTC days with GitHub's traffic UI. Confirm that repo removal hides the archive and public link, and that an authorized reconnect restores archived history. Review authorization when an organization admin loses their role. Rehearse a signed webhook redelivery using GitHub App settings and check that only one event appears.
 
@@ -82,7 +82,7 @@ Once both real repos are working, publish links in their READMEs and share in Sh
 
 ## BigQuery
 
-Use a pre-approved GCP project and a staging bucket in the same location as the datasets. The archive sample is already sufficient for a parity run. The following needs authorized credentials and may incur warehouse charges.
+Use a pre-approved GCP project and a staging bucket in the same location as the datasets. Reproduce the three-hour archive sample with the [pipeline commands](../pipeline/README.md#run-on-three-real-gh-archive-hours) before each warehouse parity run. The following needs authorized credentials and may incur warehouse charges.
 
 ```sh
 cd pipeline
@@ -165,7 +165,7 @@ adb reverse tcp:3000 tcp:3000
 adb shell am start -n dev.repoinsights/.MainActivity
 ```
 
-For real push, register `dev.repoinsights` in an authorized Firebase project and build with `FCM_PROJECT_ID`, `FCM_APP_ID`, `FCM_SENDER_ID`, and `FCM_API_KEY`. Configure the worker with the corresponding server identity, then enable alerts in the app. Verify receiving one notification while foregrounded and one from the OS tray while backgrounded. Use an approved SMTP test recipient and check digest delivery separately. For a deterministic spike in a disposable test database that already has eight days of traffic and a registered device:
+For real push, register `dev.repoinsights` in an authorized Firebase project and build with `FCM_PROJECT_ID`, `FCM_APP_ID`, `FCM_SENDER_ID`, and `FCM_API_KEY`. Configure the worker with the corresponding server identity, then enable alerts in the app. Verify receiving one notification while foregrounded and one from the OS tray while backgrounded. Use an approved SMTP test recipient and check digest delivery separately. Keep SMTP off for public sign-ups until recipients prove control of the supplied email address. For a deterministic spike in a disposable test database that already has eight days of traffic and a registered device:
 
 ```sh
 psql "$DATABASE_URL" -v repo_id="$TEST_REPO_ID" <<'SQL'

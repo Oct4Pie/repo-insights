@@ -59,3 +59,5 @@ curl http://localhost:3000/api/graphql \
 ```
 
 Fixture wire formats follow GitHub's [repository traffic](https://docs.github.com/en/rest/metrics/traffic) and [starring](https://docs.github.com/en/rest/activity/starring) references. Fixture counts, actor IDs, and error responses are synthetic.
+
+From the repository root, `TEST_PART=web make test` runs this part’s CI checks.
