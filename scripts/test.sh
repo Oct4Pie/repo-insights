@@ -41,6 +41,9 @@ setup_java() {
 }
 
 test_web() {
+  # Build and run only versioned app files. In particular Next and Wrangler never see a developer's local secrets.
+  git ls-files -z -- app ':(exclude)app/.neon' ':(exclude)app/.neon/**' ':(exclude)app/.env*' ':(exclude)app/.dev.vars*' |
+    tar --null -cf - -T - | tar -xf - -C "$run_dir"
   export PLAYWRIGHT_BROWSERS_PATH="$root/.local/playwright"
   export NEXT_TELEMETRY_DISABLED=1 GITHUB_MODE=fixture SMTP_URL= FCM_PROJECT_ID=
   export DB_POOL_SIZE=10 SPIKE_MULTIPLIER=2
@@ -53,7 +56,7 @@ test_web() {
     });
   ')"
   (
-    cd app
+    cd "$run_dir/app"
     npm ci --no-audit --no-fund
     npx playwright install chromium
   )
@@ -63,15 +66,17 @@ test_web() {
   local address
   address="$("${compose[@]}" port postgres 5432)"
   export DATABASE_URL="postgres://postgres:local-insights@$address/insights_test"
-  # Override both URLs so a developer's app/.env.local (e.g. a linked Neon branch) is never used by tests.
+  # All DB clients and migrations point at this run's Docker database.
   export DATABASE_URL_UNPOOLED="$DATABASE_URL"
   (
-    cd app
+    cd "$run_dir/app"
     npm run migrate
     npm run lint
     npm run typecheck
     npm test
     npm run e2e
+    npm run workers:build
+    npm run workers:test
   )
   "${compose[@]}" down --volumes
   database_started=false

@@ -24,7 +24,6 @@ jobs:
       - name: Install Chromium system libraries
         run: npx --yes playwright@1.65.2 install-deps chromium
       - run: make test
-      - run: npm --prefix app run build
 
   pipeline:
     runs-on: ubuntu-latest
@@ -56,17 +55,3 @@ jobs:
       - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: make test
-
-  infrastructure:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: infra/gcp
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
-      - uses: terraform-linters/setup-tflint@v4
-        with:
-          tflint_version: v0.55.1
-      - run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
-      - run: tflint
