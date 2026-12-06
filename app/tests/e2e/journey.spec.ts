@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { pool } from '../../src/lib/db';
 import { hash } from '../../src/lib/tokens';
+import { scanVerifiedStars } from '../../src/lib/verified-stars';
 import { syncDue } from '../../src/lib/sync';
 
 process.env.GITHUB_MODE = 'fixture';
@@ -72,6 +73,20 @@ test('mock GitHub install, first sync, accessible dashboard, opt-in share, delet
   const newPath = (await share.getAttribute('href'))!;
   expect(newPath).not.toBe(path);
 
+  await page.getByRole('button',{name:'Enable Verified Stars'}).click();
+  await expect(page.getByText('Waiting for the next scheduled scan.')).toBeVisible();
+  expect(await scanVerifiedStars(id!)).toBe('ready');
+  await page.reload();
+  const report = await page.getByRole('link', {name:'View star report'}).getAttribute('href');
+  const verified = await request.get(report!);
+  expect(verified.status()).toBe(200);
+  expect(await verified.text()).toContain('72% estimated organic share');
+  expect((await request.get(report + '/badge.svg')).headers()['cache-control']).toBe('no-store');
+  await page.getByRole('button',{name:'Disable Verified Stars'}).click();
+  await expect(page.getByRole('link', {name:'View star report'})).toHaveCount(0);
+  expect((await request.get(report!)).status()).toBe(404);
+  expect((await request.get(report + '/badge.svg')).status()).toBe(404);
+
   page.once('dialog',(dialog) => dialog.accept());
   await page.getByRole('button',{name:'Delete account'}).click();
   await expect(page.getByRole('link',{name:'Sign in with GitHub'})).toBeVisible();
@@ -94,7 +109,7 @@ test('account A cannot read or modify account B repository through any repo-faci
   expect((await userA.get(`/api/dashboard?repo=${repo.id}`)).status()).toBe(404);
   expect((await userA.get(`/api/dashboard?repo=${repo.id}&format=csv`)).status()).toBe(404);
   expect((await userA.get(`/api/events?repo=${repo.id}`)).status()).toBe(404);
-  for (const action of ['share','sync']) {
+  for (const action of ['share','sync','verification']) {
     expect((await userA.patch(`/api/repos/${repo.id}`,{headers:{origin:baseURL!},data:{action,enabled:true}})).status()).toBe(404);
   }
   expect((await userA.get(`/api/public/${repo.id}`)).status()).toBe(404);
@@ -175,4 +190,28 @@ test('rejects malformed filters, cross-origin writes and expired or wrong-kind s
   await pool.query(`INSERT INTO sessions(token_hash,account_id,expires_at,kind)
     VALUES ($1,1,now()-interval '1 second','mobile')`, [hash(token)]);
   expect((await request.get('/api/dashboard', {headers: {authorization: `Bearer ${token}`}})).status()).toBe(401);
+});
+
+test('builds a public README embed and translates an OSS Insight thumbnail', async ({page, request}) => {
+  await page.goto('/widgets');
+  await expect(page.getByRole('heading',{name:'README widgets', exact:true})).toBeVisible();
+  await page.getByLabel('Widget',{exact:true}).selectOption('stars');
+  await page.getByLabel('Window').selectOption('90');
+  await page.getByLabel('Preview theme').selectOption('dark');
+  await expect(page.getByRole('textbox', {name:'README embed code'})).toHaveValue(/stars\.svg\?days=90&theme=dark/);
+  await expect(page.getByRole('img', {name:'Stars over time for demo/archify'})).toHaveJSProperty('naturalWidth', 640);
+  const old = await request.get('/widgets/official/compose-recent-active-contributors/thumbnail.png?repo_id=101&color_scheme=dark',
+    {maxRedirects: 0});
+  expect(old.status()).toBe(302);
+  expect(old.headers().location).toBe('/widgets/demo/archify/contributors.svg?days=28&theme=dark');
+  const image = await request.get(old.headers().location);
+  expect(image.headers()['cache-control']).toContain('stale-while-revalidate');
+  const staleKey = 'demo/archify/contributors/28';
+  await pool.query("UPDATE widget_snapshots SET checked_at=now()-interval '7 hours',next_refresh=now() WHERE key=$1", [staleKey]);
+  const stale = await request.get(old.headers().location);
+  expect(stale.status()).toBe(200);
+  expect(stale.headers()['x-repo-insights-snapshot']).toBe('stale');
+  expect(await stale.text()).toContain('cached snapshot');
+  await expect.poll(async () => (await pool.query("SELECT checked_at > now()-interval '1 minute' AS fresh FROM widget_snapshots WHERE key=$1",
+    [staleKey])).rows[0].fresh).toBe(true);
 });

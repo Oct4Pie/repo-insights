@@ -1,0 +1,71 @@
+import {afterAll, afterEach, expect, it, vi} from 'vitest';
+import {z} from 'zod';
+import {pool} from '../src/lib/db';
+import {publicGitHub, reserveWidgetRequest} from '../src/lib/widget-cache';
+import {collectWidget, median} from '../src/lib/widget-data';
+import {repoName} from '../src/lib/widget-options';
+import {widgetSvg} from '../src/lib/widget-svg';
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await pool.query('TRUNCATE widget_requests, widget_backoff');
+  await pool.query("DELETE FROM widget_http_cache WHERE path LIKE '/repos/test/%'");
+});
+afterAll(() => pool.end());
+
+it('reserves the rolling request budget atomically across fetchers and isolates per-repo caps', async () => {
+  vi.stubEnv('GITHUB_MODE', 'live');
+  const hot = await Promise.all(Array.from({length: 33}, () => reserveWidgetRequest('test/hot')));
+  expect(hot.filter(Boolean)).toHaveLength(24);
+  const shared = await Promise.all(Array.from({length: 25}, (_, i) => reserveWidgetRequest('test/repo-' + i)));
+  expect(shared.filter(Boolean)).toHaveLength(16);
+  await pool.query("UPDATE widget_requests SET requested_at=now()-interval '61 minutes'");
+  await expect(reserveWidgetRequest('test/hot')).resolves.toBe(true);
+});
+
+it('reuses a projected payload on 304 and pauses on upstream throttling', async () => {
+  vi.stubEnv('GITHUB_MODE', 'live');
+  const path = '/repos/test/etag';
+  const schema = z.object({count: z.number()});
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({count: 8, extra: 'discarded'}, {headers: {etag: '"demo"'}}))
+    .mockResolvedValueOnce(new Response(null, {status: 304}))
+    .mockResolvedValueOnce(new Response(null, {status: 429, headers: {'retry-after': '90'}}));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(publicGitHub('test/etag', path, schema)).resolves.toMatchObject({data: {count: 8}});
+  await publicGitHub('test/etag', path, schema);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await pool.query("UPDATE widget_http_cache SET checked_at=now()-interval '6 hours' WHERE path=$1", [path]);
+  await expect(publicGitHub('test/etag', path, schema)).resolves.toMatchObject({data: {count: 8}});
+  expect(fetcher.mock.calls[1][1].headers.get('if-none-match')).toBe('"demo"');
+  await expect(publicGitHub('test/other', '/repos/test/other', schema)).rejects.toMatchObject({status: 429});
+  await expect(publicGitHub('test/third', '/repos/test/third', schema)).rejects.toMatchObject({status: 429});
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('builds five cards with real aggregation over recorded-shape fixtures', async () => {
+  vi.stubEnv('GITHUB_MODE', 'fixture');
+  const name = 'test/widget';
+  const activity = await collectWidget(name, 'activity', 28);
+  expect(activity.series?.map(({label, values}) => [label, values.length, values.reduce((a,b) => a+b,0)])).toEqual([
+    ['Commits', 28, 14], ['PRs', 28, 1], ['Issues', 28, 1],
+  ]);
+  const stars = await collectWidget(name, 'stars', 90);
+  expect(stars.series?.[0].values).toHaveLength(90);
+  expect(stars.series?.[0].values.some((value) => value > 0)).toBe(true);
+  expect((await collectWidget(name, 'contributors', 28)).rows?.[0]).toEqual(['nora', '4']);
+  expect((await collectWidget(name, 'response', 28)).rows).toEqual([
+    ['Issues', '48.0h · 1/1 responded'], ['Pull requests', '24.0h · 1/1 responded'],
+  ]);
+  expect((await collectWidget(name, 'downloads', 28)).rows?.[0][0]).toMatch(/^v1\./);
+});
+
+it('escapes arbitrary XML in repository and release labels and rejects invalid slugs', () => {
+  const svg = widgetSvg('<script>', 'repo<fake>', {notes: '', subtitle: 'More & less', rows: [['x</text><script>', '"42"']]}, 'dark');
+  expect(svg).not.toContain('<script>');
+  expect(svg).toContain('&lt;script&gt;');
+  expect(svg).toContain('More &amp; less');
+  for (const name of ['owner/..', 'owner/.', 'x/%2f', 'x/x\\x', '//x', 'x/x?x', '__proto__/a']) expect(repoName(name)).toBeNull();
+  expect(median([5, 1, 2, 4])).toBe(3);
+  expect(median([])).toBeNull();
+});
