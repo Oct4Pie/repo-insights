@@ -28,7 +28,7 @@ Next.js serves dashboards, REST, GraphQL and an SSE activity feed. A separate wo
 
 ## Measured results
 
-Lighthouse accessibility scored **100/100** on both the home page and signed-in dashboard. The [local results](docs/RESULTS.md) include dashboard query timings for 50 repositories with two years of daily data and the three-hour GH Archive workload.
+Lighthouse accessibility scored **100/100** on the home page and signed-in dashboard. With two years of daily data across 50 repositories, dashboard queries took **317 ms p95** across all repos and **17 ms p95** for one in the quieter local run. [Workloads and results](docs/RESULTS.md)
 
 ## How this was built
 

@@ -8,14 +8,16 @@ The benchmark seeded 50 repos with 730 daily observations each. It loaded 73,000
 
 | Scope | Median | p95 | Max |
 | --- | ---: | ---: | ---: |
-| All 50 repos | 196.7 ms | 237.0 ms | 257.8 ms |
-| One repo | 12.6 ms | 13.8 ms | 15.8 ms |
+| All 50 repos | 172.0 ms | 317.1 ms | 443.6 ms |
+| One repo | 14.0 ms | 17.0 ms | 17.4 ms |
 
-Reproduce against a dedicated, migrated database with `cd app && npm run benchmark`. The workload is synthetic and runs through the DB driver rather than HTTP.
+Reproduce against a dedicated, migrated database with `cd app && npm run benchmark`. The workload is synthetic and runs through the DB driver. On a separate run while the local GH Archive backfill and test setup were active, p95 was 482.3 ms across all repositories and 37.2 ms for one. Other projects also shared the machine. The quieter run is in the table.
 
 ## GH Archive
 
-The three public UTC hours beginning 2024-10-01 at 00:00 covered 235,136,759 compressed bytes. DuckDB landed 562,067 events and dbt built 205,735 active repository-months and two cohorts. The dashboard showed the imported unknown-age cohort of 187,193 repos for the same three sampled hours. All seven dbt data tests passed. Spark `local[6]` completed its Parquet backfill in 8.59 seconds of wall time. A bidirectional comparison found zero differences across all normalized event columns between the Spark output and dbt staging.
+The three public UTC hours beginning 2024-10-01 at 00:00 covered 235,136,759 compressed bytes. On this pass, Dagster loaded 562,067 events from the landed Parquet into DuckDB. dbt built 205,735 active repository-months and two cohorts, and all seven dbt data tests passed. Spark 3.5.8 with `local[6]` completed the Parquet backfill in **15.72 seconds** of wall time. A bidirectional comparison found zero differences across all normalized event columns between Spark and dbt staging. The unknown-age cohort contained 187,193 active repositories in the sampled hours.
+
+Reproduce the build and parity check with the [pipeline commands](../pipeline/README.md#run-on-three-real-gh-archive-hours). The timing includes JVM startup and Parquet output.
 
 ## Accessibility
 
