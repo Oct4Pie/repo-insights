@@ -19,7 +19,7 @@ export default async function Report({params}: {params: Promise<{id: string}>}) 
       <p>Analyzed <time dateTime={report.generatedAt}>{report.generatedAt.slice(0, 10)} UTC</time></p>
     </div><a className="button" href={`/verified/${id.data}/badge.svg`}>Badge SVG</a></section>
     <section className="panel">
-      <h2>{report.organicShare}% estimated organic share</h2>
+      <h2>{`${report.organicShare}% estimated organic share`}</h2>
       <p>{report.scored.toLocaleString('en-US')} scored profiles from a sample of {report.sample.toLocaleString('en-US')}, out of {report.population.toLocaleString('en-US')} stargazers returned by GitHub.</p>
       <p>People can star a project together after a launch or announcement. The score uses a combination of public activity, account age and burst timing. Private activity is invisible to this method.</p>
       <p><Link href="/verified">Read the scoring and privacy methodology</Link></p>

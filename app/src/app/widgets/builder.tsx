@@ -23,15 +23,15 @@ export function Builder({ initial, widget, origin }: {initial: string; widget: W
     }}>
       <label>Public repository<input value={repo} onChange={(event) => setRepo(event.target.value)} placeholder="owner/repository" required /></label>
       <button type="submit" disabled={!repoName(repo)}>Load repository</button>
-      <label>Widget<select value={kind} onChange={(event) => setKind(event.target.value as Widget)}>
+      <label htmlFor="widget-kind">Widget</label><select id="widget-kind" value={kind} onChange={(event) => setKind(event.target.value as Widget)}>
         {Object.entries(widgets).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
-      <label>Window<select value={days} disabled={kind === 'downloads'} onChange={(event) => setDays(Number(event.target.value) as WindowDays)}>
+      </select>
+      <label htmlFor="widget-window">Window</label><select id="widget-window" value={days} disabled={kind === 'downloads'} onChange={(event) => setDays(Number(event.target.value) as WindowDays)}>
         <option value={28}>28 days</option><option value={90}>90 days</option>
-      </select></label>
-      <label>Preview theme<select value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
+      </select>
+      <label htmlFor="widget-theme">Preview theme</label><select id="widget-theme" value={theme} onChange={(event) => setTheme(event.target.value as Theme)}>
         <option value="light">Light</option><option value="dark">Dark</option>
-      </select></label>
+      </select>
     </form>
     <section className="panel widget-preview" key={title + days + theme}>
       <h2>{title}</h2>
