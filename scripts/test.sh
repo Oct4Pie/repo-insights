@@ -66,6 +66,26 @@ test_web() {
   local address
   address="$("${compose[@]}" port postgres 5432)"
   export DATABASE_URL="postgres://postgres:local-insights@$address/insights_test"
+  # The container health check can pass before the host port is forwarded.
+  node --input-type=module <<'NODE'
+import {setTimeout as delay} from 'node:timers/promises';
+import {createConnection} from 'node:net';
+const db = new URL(process.env.DATABASE_URL);
+for (let attempt = 0; ; attempt++) {
+  try {
+    await new Promise((resolve, reject) => {
+      const client = createConnection({host: db.hostname, port: Number(db.port)});
+      client.once('connect', () => { client.destroy(); resolve(); });
+      client.once('error', reject);
+      client.setTimeout(1000, () => client.destroy(new Error('Postgres port timed out')));
+    });
+    break;
+  } catch (error) {
+    if (attempt === 29) throw error;
+    await delay(1000);
+  }
+}
+NODE
   # All DB clients and migrations point at this run's Docker database.
   export DATABASE_URL_UNPOOLED="$DATABASE_URL"
   (
