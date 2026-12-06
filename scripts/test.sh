@@ -53,7 +53,7 @@ fi
 export GRADLE_USER_HOME="$root/.local/gradle-home"
 export PLAYWRIGHT_BROWSERS_PATH="$root/.local/playwright"
 export NEXT_TELEMETRY_DISABLED=1 GITHUB_MODE=fixture SMTP_URL= FCM_PROJECT_ID=
-export FCM_APP_ID= FCM_SENDER_ID= FCM_API_KEY= DB_POOL_SIZE=10
+export FCM_APP_ID= FCM_SENDER_ID= FCM_API_KEY= DB_POOL_SIZE=10 SPIKE_MULTIPLIER=2
 export DBT_SEND_ANONYMOUS_USAGE_STATS=false DAGSTER_DISABLE_TELEMETRY=1
 
 if [[ ! -x pipeline/.venv/bin/python ]]; then
