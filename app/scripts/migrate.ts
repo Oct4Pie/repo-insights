@@ -1,8 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { pool, transaction } from '../src/lib/db';
+import { directPool, endPools, transactionOn } from '../src/lib/db';
 
+// DDL and the advisory lock run on a direct connection, never through a transaction-mode pooler.
+const client = await directPool.connect();
 try {
-  await transaction(async (client) => {
+  await transactionOn(client, async () => {
     await client.query('SELECT pg_advisory_xact_lock(921307)');
     await client.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY)');
     for (const name of (await readdir('migrations')).filter((file) => file.endsWith('.sql')).sort()) {
@@ -13,5 +15,6 @@ try {
     }
   });
 } finally {
-  await pool.end();
+  client.release();
+  await endPools();
 }

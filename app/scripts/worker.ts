@@ -1,5 +1,5 @@
 import { setTimeout } from 'node:timers/promises';
-import { pool } from '../src/lib/db';
+import { endPools } from '../src/lib/db';
 import { syncDue } from '../src/lib/sync';
 import { sendAlerts } from '../src/lib/alerts';
 
@@ -19,5 +19,5 @@ try {
     await setTimeout(5000, undefined, { signal: controller.signal }).catch(() => {});
   } while (!controller.signal.aborted);
 } finally {
-  await pool.end();
+  await endPools();
 }

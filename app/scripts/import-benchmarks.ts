@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { z } from 'zod';
-import { pool, transaction } from '../src/lib/db';
+import { endPools, transaction } from '../src/lib/db';
 
 const schema = z.array(z.object({
   month: z.iso.date(), age_band: z.enum(['unknown','under_1y','1_to_3y','over_3y']),
@@ -17,5 +17,5 @@ try {
   });
   console.log(`Imported ${rows.length} cohorts`);
 } finally {
-  await pool.end();
+  await endPools();
 }

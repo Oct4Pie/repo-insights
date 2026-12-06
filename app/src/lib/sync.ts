@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { PoolClient } from 'pg';
-import { pool, transactionOn } from './db';
+import { directPool, pool, transactionOn } from './db';
 import { github, GitHubError, installationToken, pages } from './github';
 
 const daily = z.object({ timestamp: z.iso.datetime(), count: z.number().int().nonnegative(), uniques: z.number().int().nonnegative() });
@@ -97,7 +97,7 @@ async function syncConversations(client: PoolClient, repo: SyncRepo, path: strin
 }
 
 export async function syncOne(id: string) {
-  const lock = await pool.connect();
+  const lock = await directPool.connect();
   try {
     const { rows: [guard] } = await lock.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired', [id]);
     if (!guard.acquired) return 'busy';

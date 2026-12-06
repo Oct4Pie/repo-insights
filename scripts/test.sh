@@ -63,6 +63,8 @@ test_web() {
   local address
   address="$("${compose[@]}" port postgres 5432)"
   export DATABASE_URL="postgres://postgres:local-insights@$address/insights_test"
+  # Override both URLs so a developer's app/.env.local (e.g. a linked Neon branch) is never used by tests.
+  export DATABASE_URL_UNPOOLED="$DATABASE_URL"
   (
     cd app
     npm run migrate

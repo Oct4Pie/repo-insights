@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { pool, transaction } from '../src/lib/db';
+import { endPools, pool, transaction } from '../src/lib/db';
 import { dashboard, range } from '../src/lib/metrics';
 
 const owner = -509001;
@@ -52,5 +52,5 @@ try {
   }
 } finally {
   await pool.query('DELETE FROM accounts WHERE id=$1',[owner]);
-  await pool.end();
+  await endPools();
 }
