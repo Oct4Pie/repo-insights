@@ -2,7 +2,7 @@ import { ZodError } from 'zod';
 import { account } from '../../../lib/auth';
 import { csv, dashboard, range, uuid } from '../../../lib/metrics';
 export async function GET(request: Request) {
-  const user = await account();
+  const user = await account('either');
   if (!user) return new Response(null, { status: 401 });
   const params = new URL(request.url).searchParams;
   try {

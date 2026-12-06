@@ -13,7 +13,7 @@ export async function connectRepos(accountId: number, installationId: string, re
     for (const repo of repos) {
       await client.query(`INSERT INTO repositories(account_id, github_id, installation_id, full_name, created_on)
         VALUES ($1,$2,$3,$4,$5) ON CONFLICT (account_id, github_id) DO UPDATE
-        SET installation_id=excluded.installation_id, full_name=excluded.full_name, next_sync=now()`,
+        SET installation_id=excluded.installation_id, full_name=excluded.full_name, next_sync=now(), available=true`,
       [accountId, repo.id, installationId, repo.full_name, repo.created_at.slice(0, 10)]);
     }
   });

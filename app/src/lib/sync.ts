@@ -16,7 +16,7 @@ const reply = z.object({
 });
 export const maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
-type SyncRepo = {id: string; installation_id: string; full_name: string; star_page: string | null; failures: number; synced_at: Date | null };
+type SyncRepo = {id: string; installation_id: string; full_name: string; star_page: string | null; issues_page: string | null; failures: number; synced_at: Date | null };
 
 async function syncTraffic(repo: SyncRepo, path: string, token: string) {
   for (const kind of ['views', 'clones'] as const) {
@@ -36,7 +36,7 @@ async function syncTraffic(repo: SyncRepo, path: string, token: string) {
 }
 
 async function syncDownloads(repo: SyncRepo, path: string, token: string) {
-  const assets = [];
+  const assets: z.infer<typeof release>["assets"] = [];
   for await (const releases of pages(`${path}/releases?per_page=100`, release, token)) {
     assets.push(...releases.flatMap((item) => item.assets));
   }
@@ -59,6 +59,9 @@ async function syncStars(repo: SyncRepo, path: string, token: string) {
       await client.query(`INSERT INTO stars(repo_id,actor_id,starred_at,changed_at)
         SELECT $1,(item->'user'->>'id')::bigint,(item->>'starred_at')::timestamptz,(item->>'starred_at')::timestamptz
         FROM jsonb_array_elements($2::jsonb) item ON CONFLICT DO NOTHING`, [repo.id, JSON.stringify(data)]);
+      await client.query(`INSERT INTO star_acquisitions
+        SELECT $1,(item->>'starred_at')::timestamptz,(item->'user'->>'id')::bigint
+        FROM jsonb_array_elements($2::jsonb) item ON CONFLICT DO NOTHING`, [repo.id, JSON.stringify(data)]);
       await client.query('UPDATE repositories SET star_page=$2 WHERE id=$1', [repo.id, next]);
     });
     cursor = next;
@@ -66,10 +69,12 @@ async function syncStars(repo: SyncRepo, path: string, token: string) {
 }
 
 async function syncConversations(repo: SyncRepo, path: string, token: string) {
-  const params = new URLSearchParams({ state: 'all', per_page: '100' });
+  const params = new URLSearchParams({ state: 'all', per_page: '100', sort: 'updated', direction: 'asc' });
   if (repo.synced_at) params.set('since', new Date(repo.synced_at.getTime() - 86_400_000).toISOString());
-  for await (const items of pages(`${path}/issues?${params}`, conversation, token)) {
-    for (const item of items) {
+  let cursor: string | null = repo.issues_page ?? `${path}/issues?${params}`;
+  while (cursor && cursor !== 'complete') {
+    const page: {data: z.infer<typeof conversation>[]; next: string | null} = await github(cursor, z.array(conversation), token);
+    for (const item of page.data) {
       const kind = item.pull_request ? 'pull_request' : 'issues';
       const endpoints = [`${path}/issues/${item.number}/comments`];
       if (item.pull_request) endpoints.push(`${path}/pulls/${item.number}/reviews`);
@@ -88,6 +93,8 @@ async function syncConversations(repo: SyncRepo, path: string, token: string) {
         SET response_at=least(conversations.response_at,excluded.response_at)`,
       [repo.id, kind, item.number, item.created_at, Number.isFinite(first) ? new Date(first) : null]);
     }
+    await pool.query('UPDATE repositories SET issues_page=$2 WHERE id=$1', [repo.id, page.next ?? 'complete']);
+    cursor = page.next;
   }
 }
 
@@ -96,7 +103,7 @@ export async function syncOne(id: string) {
   try {
     const { rows: [guard] } = await lock.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired', [id]);
     if (!guard.acquired) return 'busy';
-    const { rows: [repo] } = await lock.query<SyncRepo>('SELECT * FROM repositories WHERE id=$1 AND next_sync <= now()', [id]);
+    const { rows: [repo] } = await lock.query<SyncRepo>('SELECT * FROM repositories WHERE id=$1 AND next_sync <= now() AND available', [id]);
     if (!repo) return 'queued';
     const started = new Date();
     try {
@@ -107,7 +114,7 @@ export async function syncOne(id: string) {
       await syncStars(repo, base, token);
       await syncConversations(repo, base, token);
       await lock.query(`UPDATE repositories SET synced_at=$2,next_sync=now()+interval '1 day',
-        failures=0,sync_error=null WHERE id=$1`, [id, started]);
+        failures=0,sync_error=null,issues_page=null WHERE id=$1`, [id, started]);
       return 'synced';
     } catch (error) {
       const rateLimit = error instanceof GitHubError ? error.retryAt : null;
@@ -129,6 +136,6 @@ export async function syncOne(id: string) {
 }
 
 export async function syncDue() {
-  const { rows } = await pool.query<{id: string}>('SELECT id FROM repositories WHERE next_sync <= now() ORDER BY next_sync LIMIT 50');
+  const { rows } = await pool.query<{id: string}>('SELECT id FROM repositories WHERE next_sync <= now() AND available ORDER BY next_sync LIMIT 50');
   for (const { id } of rows) await syncOne(id);
 }

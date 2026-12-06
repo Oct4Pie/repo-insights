@@ -50,6 +50,7 @@ export function RepoActions({id, publicId}: {id: string; publicId: string | null
 }
 
 export function AccountSettings({email}: {email: string | null}) {
+  const router = useRouter();
   const [message, setMessage] = useState('');
   const [token, setToken] = useState('');
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -73,7 +74,8 @@ export function AccountSettings({email}: {email: string | null}) {
     try {
       const response = await fetch('/api/account', {method:'DELETE'});
       if (!response.ok) throw new Error();
-      window.location.assign('/');
+      router.replace('/');
+      router.refresh();
     } catch { setMessage('Account deletion failed. Try again.'); }
   }
   return <section className="panel"><h2>Account settings</h2>

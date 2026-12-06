@@ -19,20 +19,20 @@ export async function sendAlerts() {
       INSERT INTO alerts(repo_id,day,kind,message)
       SELECT s.repo_id,s.day,'spike',r.full_name || ' had ' || latest || ' views on ' || s.day
       FROM signals s JOIN repositories r ON r.id=s.repo_id
-      WHERE samples>=7 AND latest>=20 AND latest>=baseline*$1
+      WHERE r.available AND samples>=7 AND latest>=20 AND latest>=baseline*$1
       ON CONFLICT DO NOTHING`, [threshold()]);
     await lock.query(`WITH weeks AS (SELECT date_trunc('week',now() AT TIME ZONE 'UTC')::date AS start)
       INSERT INTO alerts(repo_id,day,kind,message)
       SELECT r.id,w.start,'digest',r.full_name || ' received ' || sum(t.count) || ' views last week'
       FROM repositories r CROSS JOIN weeks w JOIN traffic t ON t.repo_id=r.id
         AND t.kind='views' AND t.day>=w.start-7 AND t.day<w.start
-      GROUP BY r.id,w.start ON CONFLICT DO NOTHING`);
+      WHERE r.available GROUP BY r.id,w.start ON CONFLICT DO NOTHING`);
 
     if (process.env.SMTP_URL) {
       const mail = nodemailer.createTransport(process.env.SMTP_URL);
       const { rows } = await lock.query(`SELECT a.repo_id,a.day,a.kind,a.message,u.email FROM alerts a
         JOIN repositories r ON r.id=a.repo_id JOIN accounts u ON u.id=r.account_id
-        WHERE a.email_sent_at IS NULL AND u.email IS NOT NULL AND a.day>=current_date-7 LIMIT 100`);
+        WHERE r.available AND a.email_sent_at IS NULL AND u.email IS NOT NULL AND a.day>=current_date-7 LIMIT 100`);
       for (const row of rows) {
         await mail.sendMail({ from: required('MAIL_FROM'), to: row.email, subject: `Repo Insights · ${row.kind}`, text: row.message });
         await lock.query('UPDATE alerts SET email_sent_at=now() WHERE repo_id=$1 AND day=$2 AND kind=$3', [row.repo_id, row.day, row.kind]);
@@ -41,7 +41,7 @@ export async function sendAlerts() {
     if (process.env.FCM_PROJECT_ID) {
       const { rows } = await lock.query(`SELECT a.repo_id,a.day,a.message,array_agg(d.token) AS tokens FROM alerts a
         JOIN repositories r ON r.id=a.repo_id JOIN devices d ON d.account_id=r.account_id
-        WHERE a.push_sent_at IS NULL AND a.kind='spike' AND a.day>=current_date-1
+        WHERE r.available AND a.push_sent_at IS NULL AND a.kind='spike' AND a.day>=current_date-1
         GROUP BY a.repo_id,a.day,a.message LIMIT 100`);
       if (!rows.length) return;
       const token = await fcmAccessToken();

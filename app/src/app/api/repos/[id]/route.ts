@@ -16,9 +16,9 @@ export async function PATCH(request: Request, context: {params: Promise<{id: str
   const operation = body.data;
   const result = operation.action === 'share'
     ? await pool.query(`UPDATE repositories SET public_id=CASE WHEN $3 THEN coalesce(public_id,gen_random_uuid()) ELSE NULL END
-      WHERE id=$1 AND account_id=$2 RETURNING public_id`, [id.data, user.id, operation.enabled])
+      WHERE id=$1 AND account_id=$2 AND available RETURNING public_id`, [id.data, user.id, operation.enabled])
     : await pool.query(`UPDATE repositories SET next_sync=CASE WHEN sync_error IS NULL THEN now() ELSE next_sync END
-      WHERE id=$1 AND account_id=$2 RETURNING next_sync`, [id.data, user.id]);
+      WHERE id=$1 AND account_id=$2 AND available RETURNING next_sync`, [id.data, user.id]);
   if (!result.rowCount) return new Response(null, { status: 404 });
   return Response.json(result.rows[0]);
 }

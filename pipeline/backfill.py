@@ -1,7 +1,8 @@
 """Spark entry point for a local or managed historical backfill."""
 import argparse
 
-from pyspark.sql import SparkSession, Window, functions as F
+from pyspark.sql import SparkSession, Window
+from pyspark.sql import functions as F
 
 
 def normalized_events(events):

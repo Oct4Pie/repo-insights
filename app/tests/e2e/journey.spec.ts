@@ -1,0 +1,94 @@
+import { randomUUID, createHmac } from 'node:crypto';
+import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { pool } from '../../src/lib/db';
+import { hash } from '../../src/lib/tokens';
+import { syncDue } from '../../src/lib/sync';
+
+process.env.GITHUB_MODE = 'fixture';
+
+test.afterAll(async () => {
+  await pool.query('DELETE FROM accounts WHERE id IN (1,222222)');
+  await pool.end();
+});
+
+test('mock GitHub install, first sync, accessible dashboard, opt-in share, delete', async ({page, request}) => {
+  await pool.query('DELETE FROM accounts WHERE id=1');
+  await page.goto('/');
+  await page.getByRole('link',{name:'Sign in with GitHub'}).click();
+  await expect(page.getByRole('heading',{name:'Connect your first repository'})).toBeVisible();
+  await page.getByRole('link',{name:'Connect repositories'}).click();
+  await expect(page.getByText('demo/Archify · Waiting for first sync.')).toBeVisible();
+  await syncDue();
+  await page.reload();
+  await expect(page.getByRole('heading',{name:'Daily views'})).toBeVisible();
+  await expect(page.getByText('Repository overview')).toBeVisible();
+  const select = page.getByLabel('Repository');
+  const id = await select.locator('option').filter({hasText:'demo/Archify'}).getAttribute('value');
+  expect(id).toBeTruthy();
+  await select.selectOption(id!);
+  await page.getByRole('button',{name:'Apply filters'}).click();
+  await expect(page.getByRole('heading',{name:'demo/Archify'})).toBeVisible();
+  const inaccessible = await new AxeBuilder({page}).analyze();
+  expect(inaccessible.violations).toEqual([]);
+
+  const webhook = JSON.stringify({repository:{id:101},installation:{id:100}});
+  const delivery = randomUUID();
+  const headers = {'x-github-delivery':delivery,'x-github-event':'fork','content-type':'application/json'};
+  expect((await request.post('/api/webhooks',{data:webhook,headers:{...headers,'x-hub-signature-256':'sha256=bad'}})).status()).toBe(401);
+  const signature = 'sha256=' + createHmac('sha256','fixture-webhook-secret').update(webhook).digest('hex');
+  const signed = () => request.post('/api/webhooks',{data:webhook,headers:{...headers,'x-hub-signature-256':signature}});
+  expect(await (await signed()).json()).toEqual({result:'accepted'});
+  expect(await (await signed()).json()).toEqual({result:'duplicate'});
+  await expect(page.getByText('demo/Archify · fork created')).toBeVisible();
+
+  await page.getByRole('button',{name:'Enable public page'}).click();
+  const share = page.getByRole('link',{name:'View public page'});
+  await expect(share).toBeVisible();
+  const path = (await share.getAttribute('href'))!;
+  const publicId = path.split('/').at(-1)!;
+  expect((await request.get(path)).status()).toBe(200);
+  const publicData = await (await request.get(`/api/public/${publicId}`)).json();
+  expect(publicData.current.views).toBeGreaterThan(0);
+  expect(publicData.rankings).toEqual([]);
+  expect((await request.get(`/api/public/${publicId}/badge.svg`)).headers()['content-type']).toBe('image/svg+xml');
+  const gql = await request.post('/api/graphql',{data:{query:`{dashboard(id:"${publicId}"){names current{views}}}`}});
+  expect(await gql.json()).toMatchObject({data:{dashboard:{names:['demo/Archify']}}});
+  await page.getByRole('button',{name:'Disable public page'}).click();
+  await expect(share).toHaveCount(0);
+  expect((await request.get(path)).status()).toBe(404);
+  await page.getByRole('button',{name:'Enable public page'}).click();
+  await expect(share).toBeVisible();
+  const newPath = (await share.getAttribute('href'))!;
+  expect(newPath).not.toBe(path);
+
+  page.once('dialog',(dialog) => dialog.accept());
+  await page.getByRole('button',{name:'Delete account'}).click();
+  await expect(page.getByRole('link',{name:'Sign in with GitHub'})).toBeVisible();
+  expect((await request.get(newPath)).status()).toBe(404);
+  expect((await pool.query('SELECT 1 FROM repositories WHERE account_id=1')).rowCount).toBe(0);
+  await pool.query('DELETE FROM deliveries WHERE id=$1',[delivery]);
+});
+
+test('account A cannot read or modify account B repository through any repo-facing API', async ({page,request,baseURL}) => {
+  await page.goto('/api/auth/start');
+  await pool.query("INSERT INTO accounts VALUES (222222,'owner-b',null) ON CONFLICT DO NOTHING");
+  const {rows:[repo]} = await pool.query(`INSERT INTO repositories(account_id,github_id,installation_id,full_name,created_on)
+    VALUES (222222,444444,2222,'private/secret',current_date)
+    ON CONFLICT (account_id, github_id) DO UPDATE SET full_name=excluded.full_name RETURNING id`);
+  const token = randomUUID().replaceAll('-','');
+  await pool.query("INSERT INTO sessions(token_hash,account_id,expires_at,kind) VALUES ($1,222222,now()+interval '1 hour','mobile')",[hash(token)]);
+  expect((await request.get(`/api/dashboard?repo=${repo.id}`,{headers:{authorization:`Bearer ${token}`}})).status()).toBe(200);
+  const userA = page.request;
+  expect((await userA.get(`/api/dashboard?repo=${repo.id}`)).status()).toBe(404);
+  expect((await userA.get(`/api/dashboard?repo=${repo.id}&format=csv`)).status()).toBe(404);
+  expect((await userA.get(`/api/events?repo=${repo.id}`)).status()).toBe(404);
+  for (const action of ['share','sync']) {
+    expect((await userA.patch(`/api/repos/${repo.id}`,{headers:{origin:baseURL!},data:{action,enabled:true}})).status()).toBe(404);
+  }
+  expect((await userA.get(`/api/public/${repo.id}`)).status()).toBe(404);
+  expect((await userA.get(`/api/public/${repo.id}/badge.svg`)).status()).toBe(404);
+  expect((await userA.get(`/share/${repo.id}`)).status()).toBe(404);
+  expect(await (await userA.post('/api/graphql',{data:{query:`{dashboard(id:"${repo.id}"){names}}`}})).json()).toEqual({data:{dashboard:null}});
+  expect((await (await userA.get('/api/dashboard')).json()).names).not.toContain('private/secret');
+});

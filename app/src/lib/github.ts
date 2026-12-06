@@ -31,8 +31,10 @@ export async function github<T>(path: string, schema: z.ZodType<T>, token: strin
   if (!response.ok) {
     const retry = response.headers.get('retry-after');
     const reset = response.headers.get('x-ratelimit-reset');
+    const rateMessage = response.status === 403 ? await response.json().catch(() => null) : null;
     const rateLimited = response.status === 429 || (
-      response.status === 403 && (retry !== null || response.headers.get('x-ratelimit-remaining') === '0')
+      response.status === 403 && (retry !== null || response.headers.get('x-ratelimit-remaining') === '0' ||
+        (typeof rateMessage?.message === 'string' && /secondary rate limit/i.test(rateMessage.message)))
     );
     const later = retry !== null ? (Number.isFinite(Number(retry)) ? Date.now() + Number(retry) * 1000 : Date.parse(retry))
       : reset ? Number(reset) * 1000 : NaN;

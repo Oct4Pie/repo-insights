@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const repo = new URL(request.url).searchParams.get('repo');
   if (repo) {
     if (!uuid.safeParse(repo).success) return new Response(null, { status: 400 });
-    const found = await pool.query('SELECT 1 FROM repositories WHERE id=$1 AND account_id=$2', [repo, user.id]);
+    const found = await pool.query('SELECT 1 FROM repositories WHERE id=$1 AND account_id=$2 AND available', [repo, user.id]);
     if (!found.rowCount) return new Response(null, { status: 404 });
   }
   const supplied = request.headers.get('last-event-id');
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const cancel = new AbortController();
   const signal = AbortSignal.any([request.signal, cancel.signal]);
   const scoped = `FROM activity a JOIN repositories r ON r.id=a.repo_id
-    WHERE r.account_id=$1 AND ($2::uuid IS NULL OR r.id=$2)`;
+    WHERE r.account_id=$1 AND r.available AND ($2::uuid IS NULL OR r.id=$2)`;
   const stream = new ReadableStream({
     async start(controller) {
       try {

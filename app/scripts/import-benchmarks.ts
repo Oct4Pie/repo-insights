@@ -5,6 +5,7 @@ import { pool, transaction } from '../src/lib/db';
 const schema = z.array(z.object({
   month: z.iso.date(), age_band: z.enum(['unknown','under_1y','1_to_3y','over_3y']),
   popularity: z.enum(['under_10','10_to_99','100_plus']),
+  observed_hours: z.array(z.iso.datetime()).min(1).max(744),
   sample_size: z.number().int().positive(), median_stars: z.number().nonnegative(),
 }));
 try {

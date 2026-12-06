@@ -64,7 +64,7 @@ export function Metrics({data, publicView = false}: {data: Data; publicView?: bo
         </section>
       </div>
       <section className="panel"><h2>Ecosystem benchmark</h2>
-        {data.benchmark ? <p>Comparable active repos recorded a median of <strong>{data.benchmark.median_stars}</strong> stars in {data.benchmark.month.slice(0,7)} ({data.benchmark.sample_size} repos).</p>
+        {data.benchmark ? <p>This repo gained <strong>{data.benchmark.repo_stars}</strong> stars during {data.benchmark.observed_hours} sampled hours in {data.benchmark.month.slice(0,7)}. The median was <strong>{data.benchmark.median_stars}</strong> across {format(data.benchmark.sample_size)} active repos{data.benchmark.age_band === 'unknown' ? ' with unrecorded creation dates' : ' in its age and prior-star cohort'}.</p>
           : <p>Choose a single repo with a matching cohort after GH Archive benchmarks have been imported.</p>}
       </section>
     </>}

@@ -25,14 +25,14 @@ export async function recordDelivery(id: string, kind: string, raw: unknown) {
     if (!data.installation) return 'ignored';
     const installation = data.installation.id;
     if (kind === 'installation' && ['deleted', 'suspend'].includes(data.action ?? '')) {
-      await client.query('DELETE FROM repositories WHERE installation_id=$1', [installation]);
+      await client.query('UPDATE repositories SET available=false,public_id=null WHERE installation_id=$1', [installation]);
     }
     if (kind === 'installation_repositories' && data.repositories_removed?.length) {
-      await client.query('DELETE FROM repositories WHERE installation_id=$1 AND github_id=ANY($2::bigint[])',
+      await client.query('UPDATE repositories SET available=false,public_id=null WHERE installation_id=$1 AND github_id=ANY($2::bigint[])',
         [installation, data.repositories_removed.map((repo) => repo.id)]);
     }
     if (kind === 'repository' && data.repository?.full_name && ['renamed', 'transferred'].includes(data.action ?? '')) {
-      await client.query('UPDATE repositories SET full_name=$3 WHERE installation_id=$1 AND github_id=$2',
+      await client.query('UPDATE repositories SET full_name=$3,issues_page=null,star_page=CASE WHEN star_page IS NULL THEN NULL ELSE 'initial' END WHERE installation_id=$1 AND github_id=$2',
         [installation, data.repository.id, data.repository.full_name]);
     }
     if (!data.repository || !activityKinds.has(kind)) return 'accepted';
@@ -40,7 +40,7 @@ export async function recordDelivery(id: string, kind: string, raw: unknown) {
     // Serialize event IDs through commit so a replay cursor never jumps over a later commit.
     await client.query('SELECT pg_advisory_xact_lock(921308)');
     const { rows } = await client.query<{id: string}>(
-      'SELECT id FROM repositories WHERE installation_id=$1 AND github_id=$2', [installation, data.repository.id],
+      'SELECT id FROM repositories WHERE installation_id=$1 AND github_id=$2 AND available', [installation, data.repository.id],
     );
     const now = new Date();
     for (const repo of rows) {
@@ -51,6 +51,8 @@ export async function recordDelivery(id: string, kind: string, raw: unknown) {
         await client.query(`INSERT INTO stars VALUES ($1,$2,$3,$4)
           ON CONFLICT (repo_id,actor_id) DO UPDATE SET starred_at=excluded.starred_at,changed_at=excluded.changed_at
           WHERE stars.changed_at <= excluded.changed_at`, [repo.id, data.sender.id, starredAt, starredAt ?? now]);
+        if (starredAt) await client.query('INSERT INTO star_acquisitions VALUES ($1,$2,$3) ON CONFLICT DO NOTHING',
+          [repo.id, starredAt, data.sender.id]);
       }
     }
     return 'accepted';

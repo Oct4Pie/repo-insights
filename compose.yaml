@@ -11,5 +11,35 @@ services:
       interval: 2s
       timeout: 2s
       retries: 20
+  migrate:
+    build:
+      context: app
+      target: jobs
+    command: ["npm", "run", "migrate"]
+    environment: &app-env
+      DATABASE_URL: postgres://postgres:local-insights@postgres:5432/insights
+      GITHUB_MODE: fixture
+      APP_ORIGIN: http://localhost:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+  web:
+    build:
+      context: app
+      target: web
+    environment: *app-env
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  worker:
+    build:
+      context: app
+      target: jobs
+    environment: *app-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   insights-db:

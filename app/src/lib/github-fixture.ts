@@ -1,4 +1,4 @@
-import sample from './fixtures/github.json';
+import sample from './fixtures/github';
 
 export const fixtureRepos = [
   { id: 101, full_name: 'demo/Archify', created_at: '2023-04-01T00:00:00Z' },

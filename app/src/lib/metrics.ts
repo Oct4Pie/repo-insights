@@ -20,7 +20,7 @@ type Summary = { views: number; clones: number; stars: number };
 export async function reposFor(accountId: number) {
   const { rows } = await pool.query<{
     id: string; full_name: string; public_id: string | null; synced_at: Date | null; sync_error: string | null;
-  }>('SELECT id,full_name,public_id,synced_at,sync_error FROM repositories WHERE account_id=$1 ORDER BY full_name,id', [accountId]);
+  }>('SELECT id,full_name,public_id,synced_at,sync_error FROM repositories WHERE account_id=$1 AND available ORDER BY full_name,id', [accountId]);
   return rows;
 }
 
@@ -35,16 +35,16 @@ export async function dashboard(scope: Scope, {start, end, previous}: Period) {
     names: string[] | null; daily: Daily[]; responses: {kind: string; hours: number; sample: number}[];
     rankings: {repo: string; day: string; kind: string; items: {count: number; uniques: number; path?: string; referrer?: string}[]}[];
     downloads: {repo: string; name: string; downloads: number; day: string}[];
-    benchmark: {month: string; age_band: string; popularity: string; sample_size: number; median_stars: number} | null;
+    benchmark: {month: string; age_band: string; popularity: string; sample_size: number; median_stars: number; repo_stars: number; observed_hours: number} | null;
   }>(`WITH selected AS MATERIALIZED (
-      SELECT id, full_name, created_on FROM repositories WHERE ${where} AND ($2::uuid IS NULL OR id=$2)
+      SELECT id, full_name, created_on FROM repositories WHERE ${where} AND available AND ($2::uuid IS NULL OR id=$2)
     ), traffic_by_day AS (
       SELECT t.day, sum(count) FILTER (WHERE kind='views')::int AS views,
         sum(count) FILTER (WHERE kind='clones')::int AS clones
       FROM selected s JOIN traffic t ON t.repo_id=s.id AND t.day BETWEEN $3 AND $4 GROUP BY t.day
     ), stars_by_day AS (
       SELECT (starred_at AT TIME ZONE 'UTC')::date AS day,count(*)::int AS stars
-      FROM selected s JOIN stars st ON st.repo_id=s.id
+      FROM selected s JOIN star_acquisitions st ON st.repo_id=s.id
         AND st.starred_at >= ($3::date::timestamp AT TIME ZONE 'UTC')
         AND st.starred_at < (($4::date+1)::timestamp AT TIME ZONE 'UTC') GROUP BY 1
     ), time_series AS (
@@ -67,22 +67,35 @@ export async function dashboard(scope: Scope, {start, end, previous}: Period) {
         SELECT DISTINCT ON (asset_id) asset_id,name,downloads,day FROM release_downloads
         WHERE repo_id=s.id AND day BETWEEN $5 AND $4 ORDER BY asset_id, day DESC
       ) d ON true ORDER BY d.downloads DESC LIMIT 100
+    ), coverage AS (
+      SELECT DISTINCT month, observed_hours FROM benchmarks
+    ), latest_month AS (
+      SELECT * FROM coverage WHERE month between date_trunc('month',$5::date::timestamp)::date AND $4
+      ORDER BY month DESC LIMIT 1
     ), cohort AS (
-      SELECT CASE WHEN created_on >= b.month - interval '1 year' THEN 'under_1y'
-                  WHEN created_on >= b.month - interval '3 years' THEN '1_to_3y' ELSE 'over_3y' END AS age_band,
-        CASE WHEN prior.stars < 10 THEN 'under_10' WHEN prior.stars < 100 THEN '10_to_99' ELSE '100_plus' END AS popularity,
-        b.month
-      FROM selected s CROSS JOIN (SELECT max(month) AS month FROM benchmarks WHERE month<=$4) b
-      CROSS JOIN LATERAL (SELECT count(*) AS stars FROM stars WHERE repo_id=s.id
-        AND starred_at < (b.month::timestamp AT TIME ZONE 'UTC')) prior
-      WHERE (SELECT count(*) FROM selected)=1 AND s.created_on<=b.month
+      SELECT CASE WHEN s.created_on >= m.month - interval '1 year' THEN 'under_1y'
+                  WHEN s.created_on >= m.month - interval '3 years' THEN '1_to_3y' ELSE 'over_3y' END AS age_band,
+        CASE WHEN totals.prior < 10 THEN 'under_10' WHEN totals.prior < 100 THEN '10_to_99' ELSE '100_plus' END AS popularity,
+        m.month, totals.current::int AS repo_stars, cardinality(m.observed_hours) AS observed_hours
+      FROM selected s CROSS JOIN latest_month m
+      CROSS JOIN LATERAL (
+        SELECT count(*) FILTER (WHERE observed.month<m.month) AS prior,
+          count(*) FILTER (WHERE observed.month=m.month) AS current
+        FROM coverage observed CROSS JOIN LATERAL unnest(observed.observed_hours) h
+        JOIN star_acquisitions st ON st.repo_id=s.id AND st.starred_at>=h AND st.starred_at<h+interval '1 hour'
+        WHERE observed.month<=m.month
+      ) totals
+      WHERE (SELECT count(*) FROM selected)=1 AND s.created_on<m.month+interval '1 month'
     )
     SELECT (SELECT array_agg(full_name ORDER BY full_name) FROM selected) AS names,
       (SELECT jsonb_agg(time_series ORDER BY day) FROM time_series) AS daily,
       coalesce((SELECT jsonb_agg(response_stats) FROM response_stats),'[]') AS responses,
       coalesce((SELECT jsonb_agg(latest_rankings) FROM latest_rankings),'[]') AS rankings,
       coalesce((SELECT jsonb_agg(latest_assets) FROM latest_assets),'[]') AS downloads,
-      (SELECT to_jsonb(b) FROM cohort c JOIN benchmarks b USING(month,age_band,popularity)) AS benchmark`,
+      (SELECT jsonb_build_object('month',b.month,'age_band',b.age_band,'popularity',b.popularity,
+        'sample_size',b.sample_size,'median_stars',b.median_stars,'repo_stars',c.repo_stars,'observed_hours',c.observed_hours)
+        FROM cohort c JOIN benchmarks b ON b.month=c.month AND b.popularity=c.popularity
+          AND b.age_band IN (c.age_band,'unknown') ORDER BY (b.age_band=c.age_band) DESC LIMIT 1) AS benchmark`,
   [...args, previous, end, start]);
   const result = rows[0];
   if (!result.names && ('publicId' in scope || scope.repoId)) return null;

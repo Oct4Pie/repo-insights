@@ -9,5 +9,6 @@ export const accounts = pgTable('accounts', {
 export const sessions = pgTable('sessions', {
   tokenHash: text('token_hash').primaryKey(),
   accountId: bigint('account_id', { mode: 'number' }).notNull().references(() => accounts.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull().default('browser'),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 });

@@ -1,4 +1,5 @@
-{
+// Synthetic values following the published GitHub REST response shapes.
+export default {
   "views": [82, 94, 77, 103, 98, 120, 106, 117, 104, 130, 139, 121, 160, 212],
   "clones": [8, 9, 7, 12, 10, 14, 9, 15, 14, 17, 19, 12, 15, 26],
   "referrers": [{"referrer":"github.com","count":390,"uniques":201},{"referrer":"news.ycombinator.com","count":242,"uniques":169},{"referrer":"google.com","count":183,"uniques":91}],
@@ -9,4 +10,4 @@
     "secondary": {"status":429,"headers":{"retry-after":"120"}},
     "transient": {"status":502,"headers":{}}
   }
-}
+} as const;

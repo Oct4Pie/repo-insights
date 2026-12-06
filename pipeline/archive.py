@@ -5,7 +5,8 @@ import json
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -31,9 +32,9 @@ def download(start, count):
             continue
         temp = target.with_suffix(".part")
         try:
-            with urlopen(f"https://data.gharchive.org/{name}.json.gz", timeout=90) as source:
-                with temp.open("wb") as output:
-                    shutil.copyfileobj(source, output)
+            with (urlopen(f"https://data.gharchive.org/{name}.json.gz", timeout=90) as source,
+                  temp.open("wb") as output):
+                shutil.copyfileobj(source, output)
             with gzip.open(temp) as compressed:
                 while compressed.read(1024 * 1024):
                     pass
@@ -90,11 +91,19 @@ def build_dbt():
     )
 
 
-def export(database, target):
+def export(database, target, parquet=DATA / "parquet"):
     with duckdb.connect(str(database), read_only=True) as db:
         columns = ("month", "age_band", "popularity", "sample_size", "median_stars")
         rows = db.execute(f"SELECT {','.join(columns)} FROM benchmark_cohorts ORDER BY 1,2,3").fetchall()
-    target.write_text(json.dumps([dict(zip(columns, row, strict=True)) for row in rows], default=str, indent=2) + "\n")
+    observed = defaultdict(list)
+    for source in sorted(parquet.glob("*.parquet")):
+        hour = datetime.strptime(source.stem, "%Y-%m-%d-%H").replace(tzinfo=UTC)
+        observed[hour.date().replace(day=1)].append(hour.isoformat().replace("+00:00", "Z"))
+    result = [
+        dict(zip(columns, row, strict=True), observed_hours=sorted(observed[row[0]]))
+        for row in rows
+    ]
+    target.write_text(json.dumps(result, default=str, indent=2) + "\n")
 
 
 def main():
@@ -108,7 +117,7 @@ def main():
     args = parser.parse_args()
     database = DATA / "insights.duckdb"
     if args.command == "download":
-        start = datetime.strptime(args.start, "%Y-%m-%dT%H").replace(tzinfo=timezone.utc)
+        start = datetime.strptime(args.start, "%Y-%m-%dT%H").replace(tzinfo=UTC)
         download(start, args.hours)
     elif args.command == "land":
         land(DATA / "raw", DATA / "parquet")
